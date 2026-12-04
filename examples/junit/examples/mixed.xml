@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites tests="6" failures="1" errors="2" skipped="2">
+  <testsuite name="Hermes Rubric policy" tests="6" failures="1" errors="2" skipped="2">
+    <testcase classname="Hermes Rubric policy" name="pass">
+      <system-out>assessment_sha256=d91ef7b65fe383d75081d44ae6bc79854ca40585fe6ed213002217588993b897</system-out>
+    </testcase>
+    <testcase classname="Hermes Rubric policy" name="below">
+      <failure message="Aggregate 5 fell below the caller's minimum 8.">Aggregate 5 fell below the caller's minimum 8.</failure>
+      <system-out>assessment_sha256=6c9e0a1b1f7cdb57574db1e51bd8aca499e2b47c698be7cc35554e7abce4b424</system-out>
+    </testcase>
+    <testcase classname="Hermes Rubric policy" name="partial">
+      <skipped message="Assessment held because source coverage was partial.">Assessment held because source coverage was partial.</skipped>
+      <system-out>assessment_sha256=dc943b418fbbae8fd00cfb54e296153eeb1ea90e5b800bc1874ccffea3b99bc2</system-out>
+    </testcase>
+    <testcase classname="Hermes Rubric policy" name="citation-gap">
+      <skipped message="Assessment held because one or more dimensions lacked citations.">Assessment held because one or more dimensions lacked citations.</skipped>
+      <system-out>assessment_sha256=6b9ef5ebcd1b38ca1bb1acc4220804df3fe4f6468f91a8c49178834ec17be8d5</system-out>
+    </testcase>
+    <testcase classname="Hermes Rubric policy" name="unavailable">
+      <error message="Assessment JSON could not be read.">Assessment JSON could not be read.</error>
+    </testcase>
+    <testcase classname="Hermes Rubric policy" name="malformed">
+      <error message="Assessment JSON failed the pinned transport contract.">Assessment JSON failed the pinned transport contract.</error>
+      <system-out>assessment_sha256=2cdb9629c0201404ae2c944dc7ffe7b794b845b63d9ae7ab3a17feffe23f77bd</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>

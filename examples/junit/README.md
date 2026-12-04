@@ -1,0 +1,31 @@
+# Hermes Rubric results as JUnit XML
+
+`export_junit.py` converts trusted Hermes Rubric 1.2.3 assessment JSON to a JUnit report using Python 3.10 or later. Each case needs a caller-selected stable ID. The policy requires an explicit minimum score, complete coverage and citations for each dimension. Keep the original assessment JSON as a separate artifact with the access controls appropriate for the evidence. The XML contains policy outcomes and source byte digests, with no quotes, draft text, source paths or backend diagnostics. Use the digest as a lookup key to join a test result to its original assessment. It does not authenticate the producer.
+
+| Assessment under the example policy | JUnit representation | Job exit when present |
+| --- | --- | --- |
+| Complete, cited, and meets the minimum | Passing case | 0 if every case passes |
+| Complete and cited, below the minimum | `failure` | 1 |
+| Partial coverage or missing citations | `skipped` with the reason the result is held | 1 |
+| Missing, malformed, or inconsistent transport input | `error` | 2 |
+
+An error takes precedence when a batch contains several outcomes. Have the CI job propagate the exporter exit code and upload the JUnit report even when the job fails. The JUnit reader displays the report. The exporter’s exit code controls the job decision. [GitLab unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/)
+
+## Replay
+
+Run from this directory and use a writable scratch destination for the report.
+
+```sh
+python3 export_junit.py --minimum-score 8 --output "$HERMES_JUNIT_SCRATCH/junit.xml" \
+  complete=fixtures/complete.json below=fixtures/below.json \
+  partial=fixtures/partial.json citation-gap=fixtures/citation-gap.json \
+  unavailable=fixtures/unavailable.json malformed=fixtures/malformed.json
+```
+
+This deliberately exits 2. The report shows one pass, one failure, two errors and two held cases. The unavailable control represents a producer exception that left no assessment file. The partial case has a native aggregate of 9 and visibility of 29 of 77 bytes. The malformed case is a hand-authored transport control. The other four input files come from the installed released `assess` API, with a frozen rubric and a scripted transport substituted for model calls. The script tests report handling with controlled inputs and provides no evidence of model judgement or production release readiness. [Released package](https://pypi.org/project/hermes-rubric/1.2.3/)
+
+Run the standard-library tests with `PYTHONDONTWRITEBYTECODE=1 HERMES_JUNIT_SCRATCH=/path/to/scratch python3 -m unittest -v test_export_junit`. The tests exercise threshold equality, low score, high score with partial coverage, missing citations, malformed or missing input, altered coverage or rubric hash, nonfinite scores, duplicate case IDs and input/output aliases. The tests also verify that error reports omit assessment text and local input paths. Controls include conflicting counters in both copies of a supposedly complete receipt, plus a native complete directory report with unknown byte totals and matching source counts. Test Reporter’s pinned GitHub Actions JUnit parser read the [mixed report](examples/mixed.xml) as one pass, three failures and two skipped cases. This parser groups the two XML errors with failures. The exporter still exits 2 when an assessment is unavailable or invalid. [Test Reporter Java JUnit parser](https://github.com/dorny/test-reporter/blob/a43b3a5f7366b97d083190328d2c652e1a8b6aa2/src/parsers/java-junit/java-junit-parser.ts)
+
+To regenerate the native fixtures, install `hermes-rubric==1.2.3` in an isolated environment, then run `python3 make_fixtures.py "$HERMES_JUNIT_SCRATCH/fixtures"` with that environment’s Python. The regular fixtures use the installed assessment stages with a scripted transport. The unknown-byte control also substitutes the directory loader to represent an unavailable file size. Do not expect matching byte digests for independently generated assessments because receipts carry environment metadata and timestamps.
+
+The adapter checks fields it uses, including receipt versions, dimension completeness, coverage agreement and the rubric hash. Run it on artifacts from a trusted producer. An unsigned receipt and its digest do not establish authenticity, and an evaluation score alone does not establish that an artifact is correct.

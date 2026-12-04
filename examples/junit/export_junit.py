@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Translate Hermes Rubric 1.2.3 assessment JSON to a JUnit policy report."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+from collections import Counter
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+CASE_ID = re.compile(r"[A-Za-z0-9_.-]{1,80}")
+ARTIFACT_LIMIT = 4 * 1024 * 1024
+
+
+def score_is_valid(value):
+    return (
+        type(value) in (int, float)
+        and 0 <= value <= 10
+        and math.isfinite(value)
+    )
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def validate_coverage(coverage, receipt_coverage):
+    require(
+        json.dumps(coverage, sort_keys=True) == json.dumps(receipt_coverage, sort_keys=True),
+        "Coverage disagrees with receipt",
+    )
+    status = coverage["status"]
+    require(status in {"complete", "partial"}, "Unknown coverage status")
+    require(coverage["strategy"] == "utf8-prefix", "Unknown coverage strategy")
+    limitations = coverage["limitations"]
+    require(
+        isinstance(limitations, list) and all(isinstance(item, str) and item for item in limitations),
+        "Invalid coverage limitations",
+    )
+    require(bool(limitations) == (status == "partial"), "Coverage status contradicts limitations")
+    considered, source_count = coverage["considered_sources"], coverage["total_sources"]
+    require(
+        type(considered) is int and type(source_count) is int and 0 <= considered <= source_count,
+        "Invalid source coverage counters",
+    )
+    visible, total = coverage["visible_bytes"], coverage["total_bytes"]
+    for counter in (visible, total):
+        require(counter is None or (type(counter) is int and counter >= 0), "Invalid byte counter")
+    require(visible is None or (total is not None and visible <= total), "Contradictory byte coverage")
+    if status == "complete":
+        require(considered == source_count and visible == total, "Incomplete counters for complete coverage")
+    return status
+
+
+def validate(result):
+    require(result["schema_version"] == "1.0", "Unsupported assessment schema")
+    require(score_is_valid(result["aggregate"]), "Invalid aggregate")
+    require(result["max_possible"] == 10, "Unsupported aggregate scale")
+    receipt = result["receipt"]
+    require(receipt["receipt_version"] == "1.1", "Unsupported receipt schema")
+    require(receipt["tool_version"] == "hermes-rubric 1.2.3", "Unsupported tool version")
+    pipeline = receipt["pipeline"]
+    require(pipeline["result_schema_version"] == "1.0", "Result schema mismatch")
+
+    rubric = result["rubric"]
+    canonical_rubric = json.dumps(rubric, sort_keys=True, ensure_ascii=False).encode()
+    require(
+        pipeline["stage_1_rubric_hash_sha256"] == hashlib.sha256(canonical_rubric).hexdigest(),
+        "Rubric hash mismatch",
+    )
+    dimensions = [dim["id"] for dim in rubric["dimensions"]]
+    require(dimensions and len(set(dimensions)) == len(dimensions), "Duplicate or empty dimensions")
+    evidence = result["evidence_citations"]
+    scores = result["per_dim_scores"]
+    for stage, items in (
+        ("stage_1_rubric_dimensions", dimensions),
+        ("stage_2_evidence_items", evidence),
+        ("stage_3_scores", scores),
+    ):
+        require(type(pipeline[stage]) is int and pipeline[stage] == len(items), "Stage count mismatch")
+    require(
+        Counter(item["dim_id"] for item in evidence) == Counter(dimensions)
+        and Counter(item["dim_id"] for item in scores) == Counter(dimensions),
+        "Dimension coverage mismatch",
+    )
+    require(all(score_is_valid(item["score"]) for item in scores), "Invalid dimension score")
+    require(
+        all(type(item["evidence_found"]) is bool and isinstance(item["citations"], list)
+            for item in evidence),
+        "Invalid evidence shape",
+    )
+
+    coverage_status = validate_coverage(result["coverage"], pipeline["coverage"])
+    return coverage_status, any(
+        not item["evidence_found"] or not item["citations"] for item in evidence
+    )
+
+
+def classify(result, minimum_score):
+    coverage, evidence_gap = validate(result)
+    if coverage == "partial":
+        return "skipped", "Assessment held because source coverage was partial."
+    if evidence_gap:
+        return "skipped", "Assessment held because one or more dimensions lacked citations."
+    score = result["aggregate"]
+    if score < minimum_score:
+        return "failure", f"Aggregate {score:g} fell below the caller's minimum {minimum_score:g}."
+    return "pass", f"Aggregate {score:g} met the caller's minimum {minimum_score:g}."
+
+
+def evaluate_case(path, minimum_score):
+    digest = None
+    try:
+        with path.open("rb") as source:
+            raw = source.read(ARTIFACT_LIMIT + 1)
+        require(len(raw) <= ARTIFACT_LIMIT, "Assessment exceeds the input size limit")
+        digest = hashlib.sha256(raw).hexdigest()
+        result = json.loads(raw, object_pairs_hook=unique_object)
+        kind, message = classify(result, minimum_score)
+    except OSError:
+        kind, message = "error", "Assessment JSON could not be read."
+    except (KeyError, TypeError, UnicodeError, ValueError, RecursionError):
+        kind, message = "error", "Assessment JSON failed the pinned transport contract."
+    return kind, message, digest
+
+
+def write_report(cases, minimum_score, output):
+    suites = ET.Element("testsuites")
+    suite = ET.SubElement(suites, "testsuite", name="Hermes Rubric policy")
+    counts = Counter()
+    for case_id, path in cases:
+        kind, message, digest = evaluate_case(path, minimum_score)
+        counts[kind] += 1
+        case = ET.SubElement(suite, "testcase", classname="Hermes Rubric policy", name=case_id)
+        if kind != "pass":
+            ET.SubElement(case, kind, message=message).text = message
+        if digest is not None:
+            ET.SubElement(case, "system-out").text = f"assessment_sha256={digest}"
+    attrs = {"tests": str(len(cases)), "failures": str(counts["failure"]),
+             "errors": str(counts["error"]), "skipped": str(counts["skipped"])}
+    for parent in (suite, suites):
+        parent.attrib.update(attrs)
+    ET.indent(suites)
+    ET.ElementTree(suites).write(output, encoding="utf-8", xml_declaration=True)
+    if counts["error"]:
+        return 2
+    return int(bool(counts["failure"] or counts["skipped"]))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--minimum-score", type=float, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("case", nargs="+", help="Stable case ID and assessment JSON path: case-id=path")
+    args = parser.parse_args()
+    if not score_is_valid(args.minimum_score):
+        parser.error("--minimum-score must be a finite number between 0 and 10")
+    cases = []
+    names = set()
+    for spec in args.case:
+        name, sep, path = spec.partition("=")
+        if not sep or not path or not CASE_ID.fullmatch(name) or name in names:
+            parser.error("case inputs must be unique safe IDs followed by =path")
+        case_path = Path(path)
+        if case_path.resolve() == args.output.resolve() or (
+            args.output.exists() and case_path.exists() and args.output.samefile(case_path)
+        ):
+            parser.error("the report output must be separate from every assessment input")
+        names.add(name)
+        cases.append((name, case_path))
+    try:
+        return write_report(cases, args.minimum_score, args.output)
+    except OSError:
+        parser.exit(2, "Could not write the JUnit report.\n")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

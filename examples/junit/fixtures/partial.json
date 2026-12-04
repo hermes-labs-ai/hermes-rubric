@@ -1,0 +1,210 @@
+{
+  "rubric": {
+    "rubric_intent": "Evaluate a synthetic dispatch note.",
+    "target_type": "agent-output",
+    "dimensions": [
+      {
+        "id": "check_1",
+        "name": "Check 1",
+        "description": "Presence and clarity of the synthetic dispatch evidence.",
+        "evidence_instructions": "Find the pickup confirmation in the note.",
+        "weight": 1
+      },
+      {
+        "id": "check_2",
+        "name": "Check 2",
+        "description": "Presence and clarity of the synthetic dispatch evidence.",
+        "evidence_instructions": "Find the pickup confirmation in the note.",
+        "weight": 1
+      },
+      {
+        "id": "check_3",
+        "name": "Check 3",
+        "description": "Presence and clarity of the synthetic dispatch evidence.",
+        "evidence_instructions": "Find the pickup confirmation in the note.",
+        "weight": 1
+      }
+    ],
+    "rubric_source": "provided"
+  },
+  "evidence_citations": [
+    {
+      "dim_id": "check_1",
+      "evidence_found": true,
+      "confidence": "high",
+      "hedge": false,
+      "citations": [
+        {
+          "quote": "Pickup confirmation recorded.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "other"
+        }
+      ],
+      "evidence_summary": "Synthetic pickup confirmation checked.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 0,
+        "other": 1
+      },
+      "dim_name": "Check 1"
+    },
+    {
+      "dim_id": "check_2",
+      "evidence_found": true,
+      "confidence": "high",
+      "hedge": false,
+      "citations": [
+        {
+          "quote": "Pickup confirmation recorded.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "other"
+        }
+      ],
+      "evidence_summary": "Synthetic pickup confirmation checked.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 0,
+        "other": 1
+      },
+      "dim_name": "Check 2"
+    },
+    {
+      "dim_id": "check_3",
+      "evidence_found": true,
+      "confidence": "high",
+      "hedge": false,
+      "citations": [
+        {
+          "quote": "Pickup confirmation recorded.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "other"
+        }
+      ],
+      "evidence_summary": "Synthetic pickup confirmation checked.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 0,
+        "other": 1
+      },
+      "dim_name": "Check 3"
+    }
+  ],
+  "per_dim_scores": [
+    {
+      "dim_id": "check_1",
+      "score": 9,
+      "score_rationale": "Scripted fixture score.",
+      "evidence_drove_score": "Pickup confirmation recorded.",
+      "dim_name": "Check 1",
+      "hedge_applied": false,
+      "citation_source_weight": 0.8
+    },
+    {
+      "dim_id": "check_2",
+      "score": 9,
+      "score_rationale": "Scripted fixture score.",
+      "evidence_drove_score": "Pickup confirmation recorded.",
+      "dim_name": "Check 2",
+      "hedge_applied": false,
+      "citation_source_weight": 0.8
+    },
+    {
+      "dim_id": "check_3",
+      "score": 9,
+      "score_rationale": "Scripted fixture score.",
+      "evidence_drove_score": "Pickup confirmation recorded.",
+      "dim_name": "Check 3",
+      "hedge_applied": false,
+      "citation_source_weight": 0.8
+    }
+  ],
+  "aggregate": 9.0,
+  "max_possible": 10.0,
+  "hedge_dims": [],
+  "hedge_note": "All dimensions had sufficient evidence.",
+  "dim_summaries": [
+    {
+      "dim_id": "check_1",
+      "name": "Check 1",
+      "score": 9,
+      "weight": 1,
+      "hedge": false
+    },
+    {
+      "dim_id": "check_2",
+      "name": "Check 2",
+      "score": 9,
+      "weight": 1,
+      "hedge": false
+    },
+    {
+      "dim_id": "check_3",
+      "name": "Check 3",
+      "score": 9,
+      "weight": 1,
+      "hedge": false
+    }
+  ],
+  "receipt": {
+    "receipt_version": "1.1",
+    "timestamp_utc": "2026-12-04T07:57:19.835601+00:00",
+    "tool_version": "hermes-rubric 1.2.3",
+    "python_version": "3.14.3",
+    "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+    "backend": "synthetic-junit-control",
+    "inputs": {
+      "intent": "Evaluate a synthetic dispatch note.",
+      "context_path": "<memory>",
+      "target_path": "synthetic-dispatch.txt",
+      "target_hash_sha256": "74bf100bfe940615",
+      "context_hash_sha256": "e3b0c44298fc1c14",
+      "target_length_chars": 77,
+      "context_length_chars": 0
+    },
+    "pipeline": {
+      "result_schema_version": "1.0",
+      "stage_1_rubric_dimensions": 3,
+      "stage_1_rubric_hash_sha256": "5d5b6505a2a05c5748486eeef62fd2708f051b65e8f9cab54e5c73066def21f0",
+      "stage_1_rubric_source": "provided",
+      "stage_2_evidence_items": 3,
+      "stage_3_scores": 3,
+      "hedge_dimensions": [],
+      "coverage": {
+        "status": "partial",
+        "strategy": "utf8-prefix",
+        "visible_bytes": 29,
+        "total_bytes": 77,
+        "considered_sources": 1,
+        "total_sources": 1,
+        "limitations": [
+          "Evidence inspected only the first 29 UTF-8 bytes of the loaded target representation (77 bytes)."
+        ]
+      }
+    },
+    "reproducibility_note": "Records inputs, backend, and rubric_hash. The demonstrated agreement is batch-versus-per-dimension scoring on five fixtures; Stage-1 rubric synthesis is not deterministic. A rubric_hash diff between runs means the measuring stick itself changed \u2014 scores are not directly comparable."
+  },
+  "schema_version": "1.0",
+  "coverage": {
+    "status": "partial",
+    "strategy": "utf8-prefix",
+    "visible_bytes": 29,
+    "total_bytes": 77,
+    "considered_sources": 1,
+    "total_sources": 1,
+    "limitations": [
+      "Evidence inspected only the first 29 UTF-8 bytes of the loaded target representation (77 bytes)."
+    ]
+  }
+}
