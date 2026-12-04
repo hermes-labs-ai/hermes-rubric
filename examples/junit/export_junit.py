@@ -14,6 +14,7 @@ from xml.etree import ElementTree as ET
 
 CASE_ID = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 ARTIFACT_LIMIT = 4 * 1024 * 1024
+SOURCE_CLASSES = ("code", "test", "config", "readme", "doc", "other")
 
 
 def score_is_valid(value):
@@ -67,9 +68,13 @@ def validate_coverage(coverage, receipt_coverage):
 
 
 def citation_is_valid(citation):
-    return isinstance(citation, dict) and all(
-        isinstance(citation.get(field), str) and bool(citation[field].strip())
-        for field in ("quote", "evidence_id", "location", "source_class")
+    return (
+        isinstance(citation, dict)
+        and citation.get("source_class") in SOURCE_CLASSES
+        and all(
+            isinstance(citation.get(field), str) and bool(citation[field].strip())
+            for field in ("quote", "evidence_id", "location")
+        )
     )
 
 

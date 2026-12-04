@@ -97,7 +97,11 @@ class ExportTests(unittest.TestCase):
                 self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
 
     def test_reject_malformed_citation_entries_in_complete_high_scores(self):
-        for entries in ([None], [{}], [{"quote": " ", "evidence_id": "S1:E1"}]):
+        invalid_sources = [{
+            "quote": "Pickup confirmation recorded.", "evidence_id": "S1:E1",
+            "location": "S1:E1 — Whole document", "source_class": "not-a-native-source-class",
+        }]
+        for entries in ([None], [{}], [{"quote": " ", "evidence_id": "S1:E1"}], invalid_sources):
             result = json.loads((FIXTURES / "complete.json").read_bytes())
             result["evidence_citations"][0]["citations"] = entries
             source = self.folder / "invalid-citation.json"
