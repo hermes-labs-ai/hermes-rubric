@@ -2,6 +2,11 @@
 
 Use the public [Python evaluation API](https://learn.microsoft.com/agent-framework/agents/evaluation) to assess saved assistant text with Hermes Rubric. The example passes saved synthetic responses to `evaluate_agent`, retains the full Hermes result in the score sample, and exposes typed dimensions when their scores and weights fit the framework's integer fields.
 
+**Current install status.** A fresh install that resolves OpenTelemetry API 1.46.0
+fails when Agent Framework Core 1.26.0 imports its logger. The replay requires
+an upstream compatibility fix or a release that includes it. The commands
+below document the replay for a compatible environment.
+
 Run from the repository root with Python 3.12 and the pinned [Agent Framework Core](https://pypi.org/project/agent-framework-core/1.26.0/) and [Hermes Rubric](https://pypi.org/project/hermes-rubric/1.2.3/) releases.
 
 ```sh
