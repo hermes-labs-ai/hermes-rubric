@@ -15,6 +15,11 @@ QUOTES = {
     "owner": "Reviewer: Warehouse Ops",
     "reference": "Reference: SAMPLE-18",
 }
+FAILURE_MODES = {
+    "readiness": "../../calibration/failure-mode-taxonomy.md#fm-17-missing-post-conditions",
+    "owner": "../../calibration/failure-mode-taxonomy.md#fm-15-silent-confidence-on-thin-evidence",
+    "reference": "../../calibration/failure-mode-taxonomy.md#fm-23-anchor-drift",
+}
 CONTEXT = "Report whether a fictional inventory manifest is ready for review."
 RUBRIC = {
     "rubric_intent": CONTEXT,
@@ -24,6 +29,7 @@ RUBRIC = {
         "name": dimension.capitalize(),
         "description": f"The fixture records {dimension}.",
         "evidence_instructions": f"Look for the exact {dimension} text in the target.",
+        "failure_mode": FAILURE_MODES[dimension],
         "weight": 1,
         "hedge": False,
     } for dimension in QUOTES],

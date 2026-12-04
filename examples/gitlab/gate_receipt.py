@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 DIMENSIONS = ("readiness", "owner", "reference")
-RUBRIC_SHA256 = "fec9284ffdd7a8027b3d58395c653da38c1236c41e39e9cd68daf9f98abe8749"
+RUBRIC_SHA256 = "34d9c9e5568f26a2408d5f9ee5078b802837dc10462f0c2cd012e3ef5119d052"
 CONTEXT_HASH_PREFIX = "ab9fd81a7e9d299d"
 ARTIFACT_LIMIT = 65_536
 
