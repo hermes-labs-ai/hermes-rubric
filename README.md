@@ -17,6 +17,8 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 **Product page:** [hermes-labs.ai/hermes-rubric](https://hermes-labs.ai/hermes-rubric)
 
+[Support Hermes Rubric on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai?metadata_source=hermes-rubric-readme).
+
 Hermes turns an artifact into cited evidence, dimension scores, honest coverage facts, and caller-controlled feedback. It measures and explains; your application decides what to do next.
 
 ## Install
