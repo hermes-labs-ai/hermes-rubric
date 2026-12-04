@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import argparse
 import html
+import io
 import json
 import math
+import os
 import re
+import stat
 import sys
 from collections.abc import Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -55,9 +59,19 @@ def render_markdown(result: AssessmentResult | Mapping[str, Any]) -> str:
             raise ValueError(f"duplicate evidence dim_id: {item['dim_id']}")
         evidence_by_id[item["dim_id"]] = item
 
+    receipt = data.get("receipt", {})
+    if not isinstance(receipt, Mapping):
+        raise ValueError("receipt must be an object")
     coverage = data.get("coverage")
-    if coverage is not None and not isinstance(coverage, Mapping):
+    pipeline = receipt.get("pipeline")
+    receipt_coverage = pipeline.get("coverage") if isinstance(pipeline, Mapping) else None
+    if any(value is not None and not isinstance(value, Mapping)
+           for value in (coverage, receipt_coverage)):
         raise ValueError("coverage must be an object")
+    if coverage is not None and receipt_coverage is not None and coverage != receipt_coverage:
+        raise ValueError("result coverage disagrees with receipt coverage")
+    if coverage is None:
+        coverage = receipt_coverage
     coverage = coverage or {}
     status = coverage.get("status", "unknown (not recorded)")
     lines = ["# Hermes Rubric assessment", "", "## Coverage", "",
@@ -109,9 +123,6 @@ def render_markdown(result: AssessmentResult | Mapping[str, Any]) -> str:
                      f"{_text(c.get('quote', 'quote not recorded'))}" for c in citations)
     if data.get("hedge_note"):
         lines.extend(["", f"**Hedge note:** {_text(data['hedge_note'])}"])
-    receipt = data.get("receipt", {})
-    if not isinstance(receipt, Mapping):
-        raise ValueError("receipt must be an object")
     lines.extend(["", "## Receipt", ""])
     if receipt:
         # Fenced JSON preserves the complete recorded identity/provenance, including
@@ -132,16 +143,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", help="Write Markdown to a file instead of stdout")
     args = parser.parse_args(argv)
     try:
-        source = sys.stdin.read() if args.result == "-" else Path(args.result).expanduser().read_text(encoding="utf-8")
-        output = render_markdown(json.loads(source))
+        source = (nullcontext(sys.stdin) if args.result == "-"
+                  else Path(args.result).expanduser().open(encoding="utf-8"))
+        with source as reader:
+            try:
+                source_stat = os.fstat(reader.fileno())
+            except io.UnsupportedOperation:
+                source_stat = None
+            output = render_markdown(json.load(reader))
         if args.out:
             destination = Path(args.out).expanduser()
-            if args.result != "-":
-                original = Path(args.result).expanduser()
-                if (destination.resolve() == original.resolve()
-                        or (destination.exists() and destination.samefile(original))):
+            # Inspect the actual opened file before truncating, including hardlinks
+            # and paths supplied to the shell as file-backed standard input.
+            with destination.open("a", encoding="utf-8") as writer:
+                if (source_stat is not None and stat.S_ISREG(source_stat.st_mode)
+                        and os.path.samestat(source_stat, os.fstat(writer.fileno()))):
                     raise ValueError("output must differ from the source assessment JSON")
-            destination.write_text(output, encoding="utf-8")
+                writer.truncate(0)
+                writer.write(output)
         else:
             sys.stdout.write(output)
     except (OSError, ValueError, TypeError) as exc:

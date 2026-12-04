@@ -72,6 +72,27 @@ def test_missing_legacy_coverage_and_receipt_are_not_invented(result):
     assert "Uninspected material is not evidence" in rendered
 
 
+def test_coverage_falls_back_to_receipt(result):
+    coverage = result.pop("coverage")
+    coverage.update(status="partial", visible_bytes=80, considered_sources=1)
+    result["receipt"]["pipeline"]["coverage"] = coverage
+    rendered = render_markdown(result)
+    assert "**Status:** partial" in rendered
+    assert "**Bytes inspected:** 80 / 100" in rendered
+    assert "Uninspected material is not evidence" in rendered
+
+
+def test_conflicting_coverage_does_not_emit_a_report(result, tmp_path, capsys):
+    result["receipt"]["pipeline"]["coverage"] = {**result["coverage"], "status": "partial"}
+    source = tmp_path / "assessment.json"
+    source.write_text(json.dumps(result))
+    report = tmp_path / "report.md"
+    report.write_text("previous report")
+    assert main([str(source), "--out", str(report)]) == 2
+    assert "result coverage disagrees with receipt coverage" in capsys.readouterr().err
+    assert report.read_text() == "previous report"
+
+
 def test_untrusted_markdown_html_and_fences_remain_literal(result):
     result["per_dim_scores"][0]["dim_name"] = "<script>bad</script> [click](javascript:x)\n# injected"
     result["receipt"]["backend"] = "```\n# forged receipt"
@@ -131,6 +152,21 @@ def test_output_hardlink_cannot_replace_input_json(result, tmp_path):
     os.link(source, alias)
     before = source.read_bytes()
     assert main([str(source), "--out", str(alias)]) == 2
+    assert source.read_bytes() == before
+
+
+@pytest.mark.parametrize("hardlink", [False, True])
+def test_file_backed_stdin_cannot_be_replaced(result, tmp_path, monkeypatch, hardlink):
+    source = tmp_path / "assessment.json"
+    source.write_text(json.dumps(result))
+    destination = source
+    if hardlink:
+        destination = tmp_path / "assessment.md"
+        os.link(source, destination)
+    before = source.read_bytes()
+    with source.open() as reader:
+        monkeypatch.setattr(sys, "stdin", reader)
+        assert main(["-", "--out", str(destination)]) == 2
     assert source.read_bytes() == before
 
 
