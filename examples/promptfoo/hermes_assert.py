@@ -20,6 +20,9 @@ def get_assert(output, context):
         raise ValueError("this assertion expects a text output")
 
     rubric = config["rubric"]
+    approved_output = config.get("approved_output")
+    if approved_output is not None and not isinstance(approved_output, str):
+        raise ValueError("approved_output must be text when supplied")
     try:
         result = assess(
             output,
@@ -63,9 +66,19 @@ def get_assert(output, context):
             "metadata": metadata,
         }
 
+    meets_score = result.aggregate >= minimum
+    if meets_score and output != approved_output:
+        metadata["hermes_status"] = "admission_blocked"
+        return {
+            "pass": False,
+            "score": 0,
+            "reason": "The output did not match independently approved text.",
+            "metadata": metadata,
+        }
+
     metadata["hermes_status"] = "assessed"
     return {
-        "pass": result.aggregate >= minimum,
+        "pass": meets_score,
         "score": result.aggregate / result.max_possible,
         "reason": f"Hermes aggregate {result.aggregate:g}/{result.max_possible:g}. "
         f"Suite minimum {minimum:g}/{result.max_possible:g}.",

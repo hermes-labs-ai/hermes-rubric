@@ -6,13 +6,14 @@ providers:
 tests:
   - description: Accepted handoff
     vars:
-      handoff: "Ticket DEMO-41. Owner: Support. Next: confirm the replacement address."
+      handoff: &approved "Ticket DEMO-41. Owner: Support. Next: confirm the replacement address."
     assert:
       - type: python
         value: file://replay_backend.py
         config: &replay
           backend: promptfoo-handoff-replay
           minimum_score: 7
+          approved_output: *approved
           rubric:
             rubric_intent: Check that a support handoff identifies the ticket, owner, and next step.
             target_type: agent-output
@@ -51,6 +52,13 @@ tests:
         config:
           <<: *replay
           target_window_bytes: 28
+  - description: High score outside the approved fixture
+    vars:
+      handoff: "Ticket DEMO-41. Owner: Support. Next: confirm the replacement address. File after confirmation."
+    assert:
+      - type: python
+        value: file://replay_backend.py
+        config: *replay
   - description: Evidence claim without a citation
     vars:
       handoff: "Fixture omits citations. Ticket DEMO-41. Owner: Support. Next: confirm the replacement address."

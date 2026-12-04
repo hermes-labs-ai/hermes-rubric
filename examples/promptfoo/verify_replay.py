@@ -20,6 +20,7 @@ def main(path: Path) -> None:
         "Accepted handoff": (True, 0.9, "assessed", "complete"),
         "Handoff missing owner and next step": (False, 0.5, "assessed", "complete"),
         "Handoff outside the evidence window": (False, 0, "partial_coverage", "partial"),
+        "High score outside the approved fixture": (False, 0, "admission_blocked", "complete"),
         "Evidence claim without a citation": (False, 0, "unsupported_evidence", "complete"),
         "Assessor unavailable": (False, 0, "assessment_error", None),
     }
@@ -28,7 +29,7 @@ def main(path: Path) -> None:
         "Unexpected replay cases",
     )
     stats = export["stats"]
-    require((stats["successes"], stats["failures"], stats["errors"]) == (1, 4, 0), "Unexpected totals")
+    require((stats["successes"], stats["failures"], stats["errors"]) == (1, 5, 0), "Unexpected totals")
     require(stats["tokenUsage"]["total"] == 0, "Replay used model tokens")
 
     for name, (passed, score, status, coverage) in expected.items():
@@ -56,6 +57,10 @@ def main(path: Path) -> None:
         output = case["testCase"]["vars"]["handoff"]
         digest = hashlib.sha256(output.encode("utf-8")).hexdigest()[:16]
         require(receipt["inputs"]["target_hash_sha256"] == digest, f"{name}: target digest")
+        if status == "admission_blocked":
+            config = case["testCase"]["assert"][0]["config"]
+            require(assessment["aggregate"] >= config["minimum_score"], f"{name}: score not high")
+            require(output != config["approved_output"], f"{name}: fixture unexpectedly approved")
         if status == "unsupported_evidence":
             require(assessment["aggregate"] >= 7, f"{name}: fixture did not reach the suite minimum")
             require(
@@ -70,7 +75,7 @@ def main(path: Path) -> None:
         quoted == ["Ticket DEMO-41", "Owner: Support", "Next: confirm the replacement address"],
         "Accepted handoff quotes do not match the fixture",
     )
-    print("Promptfoo replay verified five cases, including Rubric coverage and receipt.")
+    print("Promptfoo replay verified six cases, including Rubric coverage and receipt.")
 
 
 if __name__ == "__main__":
