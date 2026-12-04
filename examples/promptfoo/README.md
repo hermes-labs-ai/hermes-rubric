@@ -72,7 +72,9 @@ after a completed assessment, the full `hermes_rubric` object. Check
 zero for assessment errors, partial coverage, positive evidence claims
 without a checked citation, and high scores on outputs outside the approved text. The preserved Rubric payload retains the actual
 measurement when available. An assessment error reports the Rubric stage and a
-failure category when identifiable. Raw provider messages stay out of the export.
+failure category when identifiable. The adapter omits raw exceptions from
+these error records. A completed assessment can retain model response excerpts
+when evidence parsing fails.
 
 Treat evaluated text as untrusted. A checked quote establishes that the
 words appeared in the output. The grading model still decides whether they
