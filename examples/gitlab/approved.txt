@@ -1,0 +1,3 @@
+Inventory manifest is ready for review.
+Reviewer: Warehouse Ops
+Reference: SAMPLE-18

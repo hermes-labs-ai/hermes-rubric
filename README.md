@@ -17,6 +17,8 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 **Product page:** [hermes-labs.ai/hermes-rubric](https://hermes-labs.ai/hermes-rubric)
 
+[Support Hermes Rubric on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai?metadata_source=hermes-rubric-readme).
+
 Hermes turns an artifact into cited evidence, dimension scores, honest coverage facts, and caller-controlled feedback. It measures and explains; your application decides what to do next.
 
 ## Install
@@ -239,6 +241,16 @@ For evaluation or deployment engineering around a specific application, contact 
 - [v1.2.1 release notes](RELEASE-NOTES-v1.2.1.md)
 - [v1.1.1 release notes](RELEASE-NOTES-v1.1.1.md)
 - [v1.1.0 release notes](RELEASE-NOTES-v1.1.0.md)
+
+## Integration examples
+
+- [Grade support handoffs in Promptfoo](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/promptfoo/)
+- [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/junit/)
+- [Collect assessment evidence from selected OpenTelemetry spans](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/opentelemetry/)
+- [Verify assessment receipts between GitLab jobs](https://github.com/hermes-labs-ai/hermes-rubric/tree/9ddf7afa5fb2b706c42ffb21c2558d7e2856a8ed/examples/gitlab/)
+- [Review saved Harbor benchmark trials](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/harbor/)
+- [Keep Hermes assessment evidence in MLflow traces](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/mlflow/)
+- [Replay saved responses with Microsoft Agent Framework](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/agent_framework/)
 
 ## Contributing
 

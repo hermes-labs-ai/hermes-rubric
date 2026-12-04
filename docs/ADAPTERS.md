@@ -151,3 +151,10 @@ retry or mutate the agent; assessment errors propagate with their stage.
 The bundled tests drive a real `Runner.run` through the SDK's
 `agents.testing.ScriptedModel`, so the adapter is exercised against genuine
 run items without a model or API key.
+
+## Promptfoo assertion example
+
+The [Promptfoo example](../examples/promptfoo/) scores text outputs against a
+frozen rubric and puts the complete Hermes assessment in the native JSON
+export. Run the synthetic replay to see how a below-threshold result, partial
+coverage, and an assessment error appear in the host.
