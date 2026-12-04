@@ -237,6 +237,7 @@ For evaluation or deployment engineering around a specific application, contact 
 - [Verify assessment receipts between GitLab jobs](https://github.com/hermes-labs-ai/hermes-rubric/tree/9ddf7afa5fb2b706c42ffb21c2558d7e2856a8ed/examples/gitlab/)
 - [Review saved Harbor benchmark trials](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/harbor/)
 - [Keep Hermes assessment evidence in MLflow traces](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/mlflow/)
+- [Replay saved responses with Microsoft Agent Framework](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/agent_framework/)
 
 ## Contributing
 

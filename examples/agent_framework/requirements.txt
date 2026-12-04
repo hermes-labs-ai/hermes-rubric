@@ -1,0 +1,2 @@
+agent-framework-core==1.26.0
+hermes-rubric==1.2.3
