@@ -1,0 +1,2 @@
+hermes-rubric==1.2.3
+mlflow==3.18.0
