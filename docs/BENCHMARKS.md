@@ -18,9 +18,11 @@ Full target list at [`experiments/batch-equiv-2026-04-25/RESULTS.md`](https://gi
 
 ## What the κ measures
 
-`hermes-rubric kappa --run1 <run_a.json> --run2 <run_b.json>` computes Cohen's κ between two completed runs on the same target. The metric answers: "how much do two scoring runs agree above chance?"
+`hermes-rubric kappa --run1 <run_a.json> --run2 <run_b.json>` measures agreement above chance between binned scores for shared dimensions in two completed runs on the same target.
 
-The committed report is bounded evidence about **batch-vs-per-dim behavior** on its fixtures, not a generalization claim across all artifact domains. Cross-domain κ (paper-quality vs deploy-readiness vs lead-score) is on the roadmap (see `experiments/rubric-quality-PROPOSAL.md`).
+The [committed report](https://github.com/hermes-labs-ai/hermes-rubric/blob/3df7f8be4df10636d4c8f089f0c08d6490738897/experiments/batch-equiv-2026-04-25/RESULTS.md#cohens-%CE%BA-computed-2026-04-25-from-94-paired-runs) records a mean κ of 0.632 across 94 pairs on the five fixtures. Each pair compares batched and per-dimension scoring for the same backend, target, and repetition. The [analysis script](https://github.com/hermes-labs-ai/hermes-rubric/blob/133fda957352e275abec4b6336597c4eb43e625a/experiments/batch-equiv-2026-04-25/compute_kappa.py) matches dimension IDs within a frozen rubric and bins their scores to integer categories.
+
+The [experiment plan](https://github.com/hermes-labs-ai/hermes-rubric/blob/7397aee9829aaa6bf9500f47ffbf4a9c6b5092d3/experiments/batch-equiv-2026-04-25/PLAN.md#statistics) defines a separate κ gate on per-dimension hedge flags. Cross-domain κ (paper-quality vs deploy-readiness vs lead-score) is on the roadmap (see `experiments/rubric-quality-PROPOSAL.md`).
 
 ## Variance comparison
 
