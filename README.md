@@ -229,6 +229,12 @@ For evaluation or deployment engineering around a specific application, contact 
 - [v1.1.1 release notes](RELEASE-NOTES-v1.1.1.md)
 - [v1.1.0 release notes](RELEASE-NOTES-v1.1.0.md)
 
+## Integration examples
+
+- [Grade support handoffs in Promptfoo](examples/promptfoo/)
+- [Export assessment results as JUnit XML for CI](examples/junit/)
+- [Collect assessment evidence from selected OpenTelemetry spans](examples/opentelemetry/)
+
 ## Contributing
 
 ```bash
