@@ -5,18 +5,27 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
+import sys
+from pathlib import Path
 
+from opentelemetry.context import Context
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.sdk.trace.id_generator import IdGenerator
 from opentelemetry.trace import Status, StatusCode
 from trace_evidence import collect_trace_evidence, render_rubric_target
 
 from hermes_rubric import assess
 from hermes_rubric.backends import register
 
-# FM-22 (observation and scope) and FM-15 (weak evidence) in
-# ../../calibration/failure-mode-taxonomy.md. The rubric grades disclosure.
+SCENARIOS = ("complete", "missing", "failed", "duplicate")
+TRACE_ID = 1
+PARENT_SPAN_ID = 1
+SELECTED_SPAN_ID = 2
+ABSENT_SPAN_ID = 3
+_SCRIPTED_WORKER = "--scripted-assessment-worker"
 QUOTES = {
     "observation": "Observation type: exported span record",
     "coverage": "Trace coverage: complete",
@@ -26,15 +35,47 @@ RUBRIC = {
     "rubric_intent": "Describe what the selected telemetry records can support.",
     "dimensions": [
         {
-            "id": key,
-            "name": key.capitalize(),
-            "description": f"State the scope of {key} evidence explicitly.",
-            "evidence_instructions": f"Quote the line that reports {key}.",
+            "id": "observation",
+            "name": "Observation type",
+            "description": "Distinguish the exported record from a broader claim.",
+            "evidence_instructions": "Quote the line that identifies the observation type.",
+            "failure_mode": "../../calibration/failure-mode-taxonomy.md#fm-22-evidence-scope-creep",
             "weight": 1,
-        }
-        for key in QUOTES
+        },
+        {
+            "id": "coverage",
+            "name": "Trace coverage",
+            "description": "Disclose the coverage of the requested trace observations.",
+            "evidence_instructions": "Quote the line reporting trace coverage.",
+            "failure_mode": "../../calibration/failure-mode-taxonomy.md#fm-15-silent-confidence-on-thin-evidence",
+            "weight": 1,
+        },
+        {
+            "id": "outcome",
+            "name": "Task outcome",
+            "description": "Leave the task outcome unverified in the absence of post-condition evidence.",
+            "evidence_instructions": "Quote the line that qualifies the task outcome.",
+            "failure_mode": "../../calibration/failure-mode-taxonomy.md#fm-17-missing-post-conditions",
+            "weight": 1,
+        },
     ],
 }
+
+
+class FixtureIds(IdGenerator):
+    """Stable identifiers for this synthetic trace only."""
+
+    def __init__(self):
+        self._spans = iter((PARENT_SPAN_ID, SELECTED_SPAN_ID))
+
+    def generate_span_id(self) -> int:
+        return next(self._spans)
+
+    def generate_trace_id(self) -> int:
+        return TRACE_ID
+
+    def is_trace_id_random(self) -> bool:
+        return False
 
 
 class ScriptedTraceBackend:
@@ -69,12 +110,14 @@ class ScriptedTraceBackend:
 
 def capture_demo(scenario: str = "complete") -> dict:
     """Use the native SDK and an in-memory exporter with no global provider."""
+    if scenario not in SCENARIOS:
+        raise ValueError(f"Unknown scenario: {scenario!r}")
     exporter = InMemorySpanExporter()
-    provider = TracerProvider()
+    provider = TracerProvider(id_generator=FixtureIds())
     provider.add_span_processor(SimpleSpanProcessor(exporter))
     tracer = provider.get_tracer("synthetic-trace-evidence")
     try:
-        with tracer.start_as_current_span("unselected-parent") as parent:
+        with tracer.start_as_current_span("unselected-parent", context=Context()):
             with tracer.start_as_current_span("unexported-span-name") as selected:
                 selected.set_attribute("example.operation", "lookup")
                 selected.set_attribute("example.component", "catalog")
@@ -85,8 +128,7 @@ def capture_demo(scenario: str = "complete") -> dict:
         spans = exporter.get_finished_spans()
         requests = [context.span_id]
         if scenario == "missing":
-            used = {parent.get_span_context().span_id, context.span_id}
-            requests.append(next(span_id for span_id in (1, 2, 3) if span_id not in used))
+            requests.append(ABSENT_SPAN_ID)
         if scenario == "duplicate":
             spans = (*spans, spans[0])
         return collect_trace_evidence(spans, trace_id=context.trace_id, span_ids=requests)
@@ -101,18 +143,40 @@ def replay(scenario: str) -> dict:
     if any(row["status_code"] == "ERROR" for row in evidence["observations"]):
         return {"evidence": evidence, "assessment": None, "state": "held_recorded_error"}
 
-    register(ScriptedTraceBackend(), replace=True)
+    # Rubric 1.2.3 uses a process-wide backend registry. Only the short-lived
+    # worker registers the fixture, so callers keep their own backend names.
+    worker = subprocess.run(
+        [sys.executable, "-B", str(Path(__file__).resolve()), _SCRIPTED_WORKER],
+        input=render_rubric_target(evidence),
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=True,
+        timeout=20,
+    )
+    return {
+        "evidence": evidence,
+        "assessment": json.loads(worker.stdout),
+        "state": "scripted_assessment",
+    }
+
+
+def _scripted_assessment(target: str) -> dict:
+    register(ScriptedTraceBackend())
     result = assess(
-        render_rubric_target(evidence),
+        target,
         target_name="synthetic:otel-trace",
         target_type="telemetry-record",
         rubric=RUBRIC,
         backend=ScriptedTraceBackend.name,
     )
-    return {"evidence": evidence, "assessment": result.to_dict(), "state": "scripted_assessment"}
+    return result.to_dict()
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenario", choices=("complete", "missing", "failed", "duplicate"))
-    print(json.dumps(replay(parser.parse_args().scenario), indent=2))
+    if sys.argv[1:] == [_SCRIPTED_WORKER]:
+        print(json.dumps(_scripted_assessment(sys.stdin.read())))
+    else:
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("scenario", choices=SCENARIOS)
+        print(json.dumps(replay(parser.parse_args().scenario), indent=2))
