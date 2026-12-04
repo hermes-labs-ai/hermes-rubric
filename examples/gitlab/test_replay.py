@@ -67,7 +67,8 @@ class ExistingBackend:
 host = ExistingBackend()
 register(host)
 import assess_fixture
-assert get_backend(host.name) is host
+if get_backend(host.name) is not host:
+    raise RuntimeError("import replaced the host's registered backend")
 """
     result = run_job(directory, environment, "-c", program)
     if result.returncode != 0:
@@ -121,7 +122,7 @@ def replay(work):
         (producer / "approved.txt").read_bytes() + b"Unapproved extra line.\n"
     )
     changed, changed_payload = produce("changed", "changed.txt")
-    if changed_payload["assessment"]["aggregate"] != 9:
+    if changed_payload["assessment"]["aggregate"] != complete["assessment"]["aggregate"]:
         raise RuntimeError("changed control no longer has the same passing score")
     results.append(control("different high-scoring target", changed, 1, "different approved target"))
     partial, partial_payload = produce("partial", "--target-window-bytes", "50", "approved.txt")
@@ -131,6 +132,30 @@ def replay(work):
     results.append(control("stale pipeline", accepted, 1, "different pipeline", {"CI_PIPELINE_ID": "124"}))
     results.append(control("stale commit", accepted, 1, "different commit", {"CI_COMMIT_SHA": "2" * 40}))
     results.append(control("missing artifact", "out/missing.json", 1, "HOLD"))
+
+    def check_modified(name, modify, reason):
+        packet = deepcopy(complete)
+        modify(packet["assessment"])
+        (gate / accepted).write_text(json.dumps(packet), encoding="utf-8")
+        results.append(control(name, accepted, 1, reason))
+
+    def change_rubric(assessment):
+        assessment["rubric"]["dimensions"][0]["weight"] = 2
+
+    def mistype_coverage(assessment):
+        assessment["coverage"]["considered_sources"] = True
+        assessment["receipt"]["pipeline"]["coverage"]["total_sources"] = 1.0
+
+    def mistype_citation(assessment):
+        assessment["evidence_citations"][0]["citations"][0]["evidence_id"] = True
+
+    def change_citation_location(assessment):
+        assessment["evidence_citations"][0]["citations"][0]["location"] = "S1:E1 — Wrong location"
+
+    check_modified("changed embedded rubric", change_rubric, "different frozen rubric")
+    check_modified("malformed coverage counters", mistype_coverage, "coverage")
+    check_modified("malformed citation ID", mistype_citation, "canonical citation")
+    check_modified("incorrect citation location", change_citation_location, "canonical citation")
     (gate / accepted).write_bytes(b"{broken JSON")
     results.append(control("malformed artifact", accepted, 1, "HOLD"))
     (gate / accepted).write_bytes(b'{"assessment": {}, "assessment": {}}')

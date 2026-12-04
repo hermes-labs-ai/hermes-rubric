@@ -9,9 +9,14 @@ import sys
 from pathlib import Path
 
 DIMENSIONS = ("readiness", "owner", "reference")
-RUBRIC_SHA256 = "34d9c9e5568f26a2408d5f9ee5078b802837dc10462f0c2cd012e3ef5119d052"
+RUBRIC_SHA256 = "59a2a86a191a2c6d53c22f804a177bad6c3c4c14d786fd776f3b18f471534a54"
 CONTEXT_HASH_PREFIX = "ab9fd81a7e9d299d"
 ARTIFACT_LIMIT = 65_536
+# The minimum is the fixture's caller policy. The maximum follows the Rubric scale.
+MINIMUM_SCORE = 8
+MAXIMUM_SCORE = 10
+SECTION_ID = "S1:E1"
+SECTION_LOCATION = f"{SECTION_ID} — Whole document"
 
 
 def require(condition, reason):
@@ -33,8 +38,16 @@ def invalid_constant(value):
 
 def acceptable_score(value):
     return (
-        type(value) in (int, float) and math.isfinite(value) and 8 <= value <= 10
+        type(value) in (int, float)
+        and math.isfinite(value)
+        and MINIMUM_SCORE <= value <= MAXIMUM_SCORE
     )
+
+
+def rubric_digest(rubric):
+    # Mirror the pinned Rubric receipt encoding while keeping this job stdlib-only.
+    encoded = json.dumps(rubric, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def check(artifact, expected_bytes, pipeline_id, commit_sha):
@@ -57,6 +70,7 @@ def check(artifact, expected_bytes, pipeline_id, commit_sha):
     inputs = receipt["inputs"]
     require(
         inputs["target_hash_sha256"] == digest[:16]
+        and type(inputs["target_length_chars"]) is int
         and inputs["target_length_chars"] == len(expected_text)
         and inputs["context_hash_sha256"] == CONTEXT_HASH_PREFIX,
         "receipt does not match approved fixture inputs",
@@ -72,19 +86,25 @@ def check(artifact, expected_bytes, pipeline_id, commit_sha):
         "limitations": [],
     }
     require(
-        result["coverage"] == pipeline["coverage"] == expected_coverage,
+        all(
+            actual == expected_coverage
+            and all(type(actual[key]) is type(value) for key, value in expected_coverage.items())
+            for actual in (result["coverage"], pipeline["coverage"])
+        ),
         "assessment coverage is missing, inconsistent, or partial",
     )
     expected_count = len(DIMENSIONS)
+    counts = ("stage_1_rubric_dimensions", "stage_2_evidence_items", "stage_3_scores")
     require(
         pipeline["result_schema_version"] == result["schema_version"]
         and pipeline["stage_1_rubric_source"] == "provided"
-        and pipeline["stage_1_rubric_hash_sha256"] == RUBRIC_SHA256
-        and pipeline["stage_1_rubric_dimensions"] == expected_count
-        and pipeline["stage_2_evidence_items"] == expected_count
-        and pipeline["stage_3_scores"] == expected_count
-        and pipeline["hedge_dimensions"] == [],
+        and pipeline["hedge_dimensions"] == []
+        and all(type(pipeline[key]) is int and pipeline[key] == expected_count for key in counts),
         "expected rubric receipt metadata is missing or different",
+    )
+    require(
+        rubric_digest(result["rubric"]) == pipeline["stage_1_rubric_hash_sha256"] == RUBRIC_SHA256,
+        "different frozen rubric or rubric receipt digest",
     )
     evidence = result["evidence_citations"]
     scores = result["per_dim_scores"]
@@ -94,16 +114,17 @@ def check(artifact, expected_bytes, pipeline_id, commit_sha):
         "assessment dimension missing or duplicated",
     )
     for item in evidence:
+        expected_citation = {
+            "quote": expected_quotes[item["dim_id"]],
+            "evidence_id": SECTION_ID,
+            "source_class": "other",
+            "location": SECTION_LOCATION,
+        }
         require(
             item["evidence_found"] is True
             and item["hedge"] is False
-            and any(
-                citation["quote"] == expected_quotes[item["dim_id"]]
-                and citation["evidence_id"]
-                and citation["location"]
-                for citation in item["citations"]
-            ),
-            "dimension lacks expected quoted evidence",
+            and item["citations"] == [expected_citation],
+            "dimension lacks the approved quote and canonical citation",
         )
     require(
         acceptable_score(result["aggregate"])

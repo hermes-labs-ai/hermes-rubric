@@ -10,7 +10,7 @@ assess_fixture:
     - python assess_fixture.py approved.txt out/assessment.json
   artifacts:
     access: developer
-    expire_in: 1 day
+    expire_in: 1 week
     paths:
       - out/assessment.json
 

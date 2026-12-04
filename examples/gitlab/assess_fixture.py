@@ -15,10 +15,14 @@ QUOTES = {
     "owner": "Reviewer: Warehouse Ops",
     "reference": "Reference: SAMPLE-18",
 }
+TAXONOMY = (
+    "https://github.com/hermes-labs-ai/hermes-rubric/blob/"
+    "32c4f8edbcc1f912b07ea0f30f4d2a21db01b19b/calibration/failure-mode-taxonomy.md"
+)
 FAILURE_MODES = {
-    "readiness": "../../calibration/failure-mode-taxonomy.md#fm-17-missing-post-conditions",
-    "owner": "../../calibration/failure-mode-taxonomy.md#fm-15-silent-confidence-on-thin-evidence",
-    "reference": "../../calibration/failure-mode-taxonomy.md#fm-23-anchor-drift",
+    "readiness": "#fm-17-missing-post-conditions",
+    "owner": "#fm-15-silent-confidence-on-thin-evidence",
+    "reference": "#fm-23-anchor-drift",
 }
 CONTEXT = "Report whether a fictional inventory manifest is ready for review."
 RUBRIC = {
@@ -29,7 +33,7 @@ RUBRIC = {
         "name": dimension.capitalize(),
         "description": f"The fixture records {dimension}.",
         "evidence_instructions": f"Look for the exact {dimension} text in the target.",
-        "failure_mode": FAILURE_MODES[dimension],
+        "failure_mode": TAXONOMY + FAILURE_MODES[dimension],
         "weight": 1,
         "hedge": False,
     } for dimension in QUOTES],
