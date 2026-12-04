@@ -5,9 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
-import sys
-from pathlib import Path
 
 from opentelemetry.context import Context
 from opentelemetry.sdk.trace import TracerProvider
@@ -25,7 +22,6 @@ TRACE_ID = 1
 PARENT_SPAN_ID = 1
 SELECTED_SPAN_ID = 2
 ABSENT_SPAN_ID = 3
-_SCRIPTED_WORKER = "--scripted-assessment-worker"
 QUOTES = {
     "observation": "Observation type: exported span record",
     "coverage": "Trace coverage: complete",
@@ -137,46 +133,34 @@ def capture_demo(scenario: str = "complete") -> dict:
 
 
 def replay(scenario: str) -> dict:
+    """Build a synthetic packet and apply the example's trace holds."""
     evidence = capture_demo(scenario)
     if evidence["trace_coverage"] != "complete":
         return {"evidence": evidence, "assessment": None, "state": "held_incomplete_trace"}
     if any(row["status_code"] == "ERROR" for row in evidence["observations"]):
         return {"evidence": evidence, "assessment": None, "state": "held_recorded_error"}
 
-    # Rubric 1.2.3 uses a process-wide backend registry. Only the short-lived
-    # worker registers the fixture, so callers keep their own backend names.
-    worker = subprocess.run(
-        [sys.executable, "-B", str(Path(__file__).resolve()), _SCRIPTED_WORKER],
-        input=render_rubric_target(evidence),
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        check=True,
-        timeout=20,
-    )
     return {
         "evidence": evidence,
-        "assessment": json.loads(worker.stdout),
-        "state": "scripted_assessment",
+        "assessment": None,
+        "state": "ready_for_scripted_assessment",
     }
 
 
-def _scripted_assessment(target: str) -> dict:
-    register(ScriptedTraceBackend())
-    result = assess(
-        target,
-        target_name="synthetic:otel-trace",
-        target_type="telemetry-record",
-        rubric=RUBRIC,
-        backend=ScriptedTraceBackend.name,
-    )
-    return result.to_dict()
-
-
 if __name__ == "__main__":
-    if sys.argv[1:] == [_SCRIPTED_WORKER]:
-        print(json.dumps(_scripted_assessment(sys.stdin.read())))
-    else:
-        parser = argparse.ArgumentParser(description=__doc__)
-        parser.add_argument("scenario", choices=SCENARIOS)
-        print(json.dumps(replay(parser.parse_args().scenario), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scenario", choices=SCENARIOS)
+    packet = replay(parser.parse_args().scenario)
+    if packet["state"] == "ready_for_scripted_assessment":
+        # Only the standalone CLI process registers the scripted backend.
+        register(ScriptedTraceBackend())
+        result = assess(
+            render_rubric_target(packet["evidence"]),
+            target_name="synthetic:otel-trace",
+            target_type="telemetry-record",
+            rubric=RUBRIC,
+            backend=ScriptedTraceBackend.name,
+        )
+        packet["assessment"] = result.to_dict()
+        packet["state"] = "scripted_assessment"
+    print(json.dumps(packet, indent=2))

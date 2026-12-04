@@ -16,7 +16,11 @@ from trace_evidence import collect_trace_evidence, render_rubric_target
 
 class TraceEvidenceTest(unittest.TestCase):
     def test_public_rubric_preserves_checked_citations_and_native_receipt(self):
-        output = replay("complete")
+        output = json.loads(subprocess.check_output(
+            [sys.executable, "-B", "demo.py", "complete"],
+            cwd=Path(__file__).resolve().parent,
+            timeout=20,
+        ))
         self.assertEqual(output["state"], "scripted_assessment")
         selected, = output["evidence"]["observations"]
         self.assertEqual(selected["status_code"], "UNSET")
@@ -86,7 +90,9 @@ class HostBackend(ScriptedTraceBackend):
 
 host = HostBackend()
 register(host)
-assert replay("complete")["state"] == "scripted_assessment"
+packet = replay("complete")
+assert packet["state"] == "ready_for_scripted_assessment"
+assert packet["assessment"] is None
 assert get_backend(host.name) is host
 """
         subprocess.run(

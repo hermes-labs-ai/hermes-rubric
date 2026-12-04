@@ -17,7 +17,7 @@ python -B demo.py failed
 python -B -m unittest -v test_trace_evidence
 ```
 
-Package installation can use the public index. The demos and tests run offline after installation. The complete case registers the scripted backend in a short-lived subprocess, keeping the caller's backend registry untouched. It retains Rubric's native assessment, citations, coverage, and receipt. The declared fixture score is scripted and illustrates the handoff. The tests verify selected-span isolation, including a matching span ID on another trace, and omissions of non-allowlisted fields and values.
+Package installation can use the public index. The demos and tests run offline after installation. Only the standalone demo CLI registers the scripted backend and scores the complete case. Calling `replay` from Python prepares the evidence packet and applies the trace holds without registering a backend. The CLI preserves Rubric's native assessment, citations, coverage, and receipt. The fixture score is scripted and illustrates the handoff. The tests verify selected-span isolation, including a matching span ID on another trace, and omissions of non-allowlisted fields and values.
 
 For your own local readings, import `collect_trace_evidence` and `render_rubric_target` from `trace_evidence.py`, review the exact rendered text, and pass it to `hermes_rubric.assess` with your rubric and an explicitly authorized backend. Supply independently approved trace and span identities and replace the example attribute vocabulary with your own reviewed enum allowlist before adapting this to another workload. Exported IDs can carry correlation information. Check that the selected IDs and attribute values are suitable for the chosen backend.
 
