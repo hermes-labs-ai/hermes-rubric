@@ -18,13 +18,26 @@ RUBRIC = {
     "target_type": "agent-output",
     "dimensions": [
         {
-            "id": f"check_{index}",
-            "name": f"Check {index}",
-            "description": "Presence and clarity of the synthetic dispatch evidence.",
-            "evidence_instructions": "Find the pickup confirmation in the note.",
+            "id": "check_1", "name": "Check 1",
+            "description": "The note states an observable pickup outcome.",
+            "evidence_instructions": "Find the recorded pickup confirmation, rather than a planned action.",
+            "failure_mode": "FM-17",
             "weight": 1,
-        }
-        for index in range(1, 4)
+        },
+        {
+            "id": "check_2", "name": "Check 2",
+            "description": "The pickup evidence supports a claim about pickup only.",
+            "evidence_instructions": "Check that no completion of a separate review is inferred from pickup.",
+            "failure_mode": "FM-22",
+            "weight": 1,
+        },
+        {
+            "id": "check_3", "name": "Check 3",
+            "description": "Confidence about pickup has an explicit textual basis.",
+            "evidence_instructions": "Require a citable pickup statement before claiming evidence is sufficient.",
+            "failure_mode": "FM-15",
+            "weight": 1,
+        },
     ],
 }
 
@@ -63,7 +76,12 @@ def main():
     args = parser.parse_args()
     if __version__ != "1.2.3":
         parser.error("Install hermes-rubric==1.2.3 to generate the fixtures")
-    args.directory.mkdir(parents=True, exist_ok=True)
+    if args.directory.is_symlink() or (
+        args.directory.exists()
+        and (not args.directory.is_dir() or any(args.directory.iterdir()))
+    ):
+        parser.error("Use a new or empty fixture destination directory")
+    fixtures = {}
     for name, score, window, gap in (
         ("complete", 9, 8000, False),
         ("below", 5, 8000, False),
@@ -78,7 +96,7 @@ def main():
                 backend="synthetic-junit-control",
                 target_window_bytes=window,
             )
-        (args.directory / f"{name}.json").write_text(result.to_json() + "\n", encoding="utf-8")
+        fixtures[f"{name}.json"] = result.to_json() + "\n"
 
     # Deliberately use the native default, a fraction and a non-unit weight.
     weighted_rubric = deepcopy(RUBRIC)
@@ -88,7 +106,7 @@ def main():
     with patch("hermes_rubric.backends.call", side_effect=scripted_transport((7, 8, 9))):
         weighted = assess(TARGET, target_name="synthetic-dispatch.txt", rubric=weighted_rubric,
                           backend="synthetic-junit-control")
-    (args.directory / "weighted.json").write_text(weighted.to_json() + "\n", encoding="utf-8")
+    fixtures["weighted.json"] = weighted.to_json() + "\n"
 
     # Directory file sizes can be unavailable even when all files are read.
     directory = LoadedInput(TARGET, "synthetic-dir", None, 1, 1, directory=True)
@@ -97,13 +115,9 @@ def main():
         patch("hermes_rubric.backends.call", side_effect=scripted_transport(9)),
     ):
         result = assess_path("synthetic-dir", rubric=RUBRIC, backend="synthetic-junit-control")
-    (args.directory / "unknown-bytes.json").write_text(result.to_json() + "\n", encoding="utf-8")
+    fixtures["unknown-bytes.json"] = result.to_json() + "\n"
 
-    # A producer failure leaves no assessment artifact. Use a new directory so
-    # an earlier successful assessment cannot satisfy the unavailable case.
-    unavailable = args.directory / "unavailable.json"
-    if unavailable.exists():
-        parser.error("Use a fresh output directory for the unavailable control")
+    # A producer failure leaves no assessment artifact.
     with patch("hermes_rubric.backends.call", side_effect=TimeoutError("synthetic timeout")):
         try:
             assess(TARGET, rubric=RUBRIC, backend="synthetic-junit-control")
@@ -112,6 +126,12 @@ def main():
                 raise
         else:
             raise AssertionError("Expected an unavailable evidence-stage assessment")
+    args.directory.mkdir(parents=True, exist_ok=True)
+    if args.directory.is_symlink() or any(args.directory.iterdir()):
+        parser.error("Fixture destination changed during generation")
+    for name, content in fixtures.items():
+        with (args.directory / name).open("x", encoding="utf-8") as destination:
+            destination.write(content)
     print("Unavailable control: evidence stage raised AssessmentError without an assessment file.")
 
 

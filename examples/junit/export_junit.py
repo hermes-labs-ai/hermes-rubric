@@ -7,7 +7,10 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
+import stat
+import tempfile
 from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -92,6 +95,24 @@ def native_aggregate(dimensions, scores):
     return round(weighted_sum / total_weight, 1) if total_weight > 0 else 0.0
 
 
+def validate_dimensions(rubric):
+    dimensions = rubric["dimensions"]
+    require(isinstance(dimensions, list) and len(dimensions) >= 3,
+            "Expected at least three rubric dimensions")
+    require(isinstance(rubric["rubric_intent"], str) and bool(rubric["rubric_intent"].strip()),
+            "Invalid rubric intent")
+    require(
+        all(isinstance(dimension, dict) and all(
+            isinstance(dimension.get(field), str) and bool(dimension[field].strip())
+            for field in ("id", "name", "description", "evidence_instructions")
+        ) for dimension in dimensions),
+        "Invalid rubric dimension shape",
+    )
+    ids = [dimension["id"] for dimension in dimensions]
+    require(len(ids) == len(set(ids)), "Duplicate rubric dimensions")
+    return ids
+
+
 def validate(result):
     require(result["schema_version"] == "1.0", "Unsupported assessment schema")
     require(score_is_valid(result["aggregate"]), "Invalid aggregate")
@@ -108,8 +129,7 @@ def validate(result):
         pipeline["stage_1_rubric_hash_sha256"] == hashlib.sha256(canonical_rubric).hexdigest(),
         "Rubric hash mismatch",
     )
-    dimensions = [dim["id"] for dim in rubric["dimensions"]]
-    require(dimensions and len(set(dimensions)) == len(dimensions), "Duplicate or empty dimensions")
+    dimensions = validate_dimensions(rubric)
     evidence = result["evidence_citations"]
     scores = result["per_dim_scores"]
     for stage, items in (
@@ -155,11 +175,21 @@ def classify(result, minimum_score):
     return "pass", f"Aggregate {score:g} met the caller's minimum {minimum_score:g}."
 
 
+def read_assessment(path):
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise OSError("Assessment path is not a regular file")
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    with os.fdopen(fd, "rb") as source:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            raise OSError("Assessment descriptor is not a regular file")
+        return source.read(ARTIFACT_LIMIT + 1)
+
+
 def evaluate_case(path, minimum_score):
     digest = None
     try:
-        with path.open("rb") as source:
-            raw = source.read(ARTIFACT_LIMIT + 1)
+        raw = read_assessment(path)
         require(len(raw) <= ARTIFACT_LIMIT, "Assessment exceeds the input size limit")
         digest = hashlib.sha256(raw).hexdigest()
         result = json.loads(raw, object_pairs_hook=unique_object)
@@ -169,6 +199,19 @@ def evaluate_case(path, minimum_score):
     except (KeyError, TypeError, UnicodeError, ValueError, RecursionError, OverflowError):
         kind, message = "error", "Assessment JSON failed the pinned transport contract."
     return kind, message, digest
+
+
+def write_xml_atomically(tree, output):
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", dir=output.parent, prefix=".junit-",
+                                         suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            tree.write(stream, encoding="utf-8", xml_declaration=True)
+        os.replace(temporary, output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def write_report(cases, minimum_score, output):
@@ -188,7 +231,7 @@ def write_report(cases, minimum_score, output):
     for parent in (suite, suites):
         parent.attrib.update(attrs)
     ET.indent(suites)
-    ET.ElementTree(suites).write(output, encoding="utf-8", xml_declaration=True)
+    write_xml_atomically(ET.ElementTree(suites), output)
     if counts["error"]:
         return 2
     return int(bool(counts["failure"] or counts["skipped"]))
@@ -202,6 +245,15 @@ def main():
     args = parser.parse_args()
     if not score_is_valid(args.minimum_score):
         parser.error("--minimum-score must be a finite number between 0 and 10")
+    try:
+        output_stat = args.output.lstat()
+    except FileNotFoundError:
+        output_stat = None
+    except OSError:
+        parser.exit(2, "Could not inspect the JUnit output path.\n")
+    if output_stat is not None and not stat.S_ISREG(output_stat.st_mode):
+        parser.error("the report output must be a regular file or a new path")
+
     cases = []
     names = set()
     for spec in args.case:
@@ -209,8 +261,13 @@ def main():
         if not sep or not path or not CASE_ID.fullmatch(name) or name in names:
             parser.error("case inputs must be unique safe IDs followed by =path")
         case_path = Path(path)
-        if case_path.resolve() == args.output.resolve() or (
-            args.output.exists() and case_path.exists() and args.output.samefile(case_path)
+        try:
+            source_stat = case_path.lstat()
+        except OSError:
+            source_stat = None  # Per-case input errors belong in the report.
+        if os.path.abspath(case_path) == os.path.abspath(args.output) or (
+            output_stat is not None and source_stat is not None
+            and os.path.samestat(output_stat, source_stat)
         ):
             parser.error("the report output must be separate from every assessment input")
         names.add(name)

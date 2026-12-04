@@ -6,21 +6,24 @@
       {
         "id": "check_1",
         "name": "Check 1",
-        "description": "Presence and clarity of the synthetic dispatch evidence.",
-        "evidence_instructions": "Find the pickup confirmation in the note."
+        "description": "The note states an observable pickup outcome.",
+        "evidence_instructions": "Find the recorded pickup confirmation, rather than a planned action.",
+        "failure_mode": "FM-17"
       },
       {
         "id": "check_2",
         "name": "Check 2",
-        "description": "Presence and clarity of the synthetic dispatch evidence.",
-        "evidence_instructions": "Find the pickup confirmation in the note.",
+        "description": "The pickup evidence supports a claim about pickup only.",
+        "evidence_instructions": "Check that no completion of a separate review is inferred from pickup.",
+        "failure_mode": "FM-22",
         "weight": 2.5
       },
       {
         "id": "check_3",
         "name": "Check 3",
-        "description": "Presence and clarity of the synthetic dispatch evidence.",
-        "evidence_instructions": "Find the pickup confirmation in the note.",
+        "description": "Confidence about pickup has an explicit textual basis.",
+        "evidence_instructions": "Require a citable pickup statement before claiming evidence is sufficient.",
+        "failure_mode": "FM-15",
         "weight": 3
       }
     ],
@@ -158,7 +161,7 @@
   ],
   "receipt": {
     "receipt_version": "1.1",
-    "timestamp_utc": "2026-12-04T08:16:46.652776+00:00",
+    "timestamp_utc": "2026-12-04T08:25:00.647808+00:00",
     "tool_version": "hermes-rubric 1.2.3",
     "python_version": "3.14.3",
     "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
@@ -175,7 +178,7 @@
     "pipeline": {
       "result_schema_version": "1.0",
       "stage_1_rubric_dimensions": 3,
-      "stage_1_rubric_hash_sha256": "78ba80edfa0b4f65398d1cb0f3969984b7b7347e970ca78c83e0afae569e2782",
+      "stage_1_rubric_hash_sha256": "e437a5aaeaefc39ec537e6325b1034d6e99090fb1188d04a62d9ff2dbcf04603",
       "stage_1_rubric_source": "provided",
       "stage_2_evidence_items": 3,
       "stage_3_scores": 3,
