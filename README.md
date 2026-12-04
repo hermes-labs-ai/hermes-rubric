@@ -229,6 +229,12 @@ For evaluation or deployment engineering around a specific application, contact 
 - [v1.1.1 release notes](RELEASE-NOTES-v1.1.1.md)
 - [v1.1.0 release notes](RELEASE-NOTES-v1.1.0.md)
 
+## Integration examples
+
+- [Grade support handoffs in Promptfoo](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/promptfoo/)
+- [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/junit/)
+- [Collect assessment evidence from selected OpenTelemetry spans](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/opentelemetry/)
+
 ## Contributing
 
 ```bash
