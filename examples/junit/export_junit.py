@@ -78,6 +78,20 @@ def citation_is_valid(citation):
     )
 
 
+def native_aggregate(dimensions, scores):
+    score_by_id = {item["dim_id"]: item["score"] for item in scores}
+    total_weight = 0
+    weighted_sum = 0.0
+    for dimension in dimensions:
+        weight = dimension.get("weight", 1)
+        require(type(weight) in (int, float) and math.isfinite(weight) and weight >= 0,
+                "Invalid dimension weight")
+        total_weight += weight
+        weighted_sum += score_by_id[dimension["id"]] * weight
+    require(math.isfinite(total_weight) and math.isfinite(weighted_sum), "Invalid weighted score")
+    return round(weighted_sum / total_weight, 1) if total_weight > 0 else 0.0
+
+
 def validate(result):
     require(result["schema_version"] == "1.0", "Unsupported assessment schema")
     require(score_is_valid(result["aggregate"]), "Invalid aggregate")
@@ -110,6 +124,8 @@ def validate(result):
         "Dimension coverage mismatch",
     )
     require(all(score_is_valid(item["score"]) for item in scores), "Invalid dimension score")
+    require(result["aggregate"] == native_aggregate(rubric["dimensions"], scores),
+            "Aggregate disagrees with the dimension scores and rubric weights")
     require(
         all(type(item["evidence_found"]) is bool and isinstance(item["citations"], list)
             for item in evidence),
@@ -150,7 +166,7 @@ def evaluate_case(path, minimum_score):
         kind, message = classify(result, minimum_score)
     except OSError:
         kind, message = "error", "Assessment JSON could not be read."
-    except (KeyError, TypeError, UnicodeError, ValueError, RecursionError):
+    except (KeyError, TypeError, UnicodeError, ValueError, RecursionError, OverflowError):
         kind, message = "error", "Assessment JSON failed the pinned transport contract."
     return kind, message, digest
 

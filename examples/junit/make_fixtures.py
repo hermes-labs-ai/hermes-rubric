@@ -2,6 +2,7 @@
 """Generate benign receipts through the installed, pinned Rubric API."""
 
 import argparse
+from copy import deepcopy
 import json
 import re
 from pathlib import Path
@@ -29,6 +30,8 @@ RUBRIC = {
 
 
 def scripted_transport(score, *, missing_citation=False):
+    scores = score if isinstance(score, tuple) else (score,) * 3
+
     def respond(prompt, backend=None):
         if backend != "synthetic-junit-control":
             raise AssertionError("Unexpected backend")
@@ -47,7 +50,7 @@ def scripted_transport(score, *, missing_citation=False):
             })
         return json.dumps({
             "dim_id": dimension_id,
-            "score": score,
+            "score": scores[int(index) - 1],
             "score_rationale": "Scripted fixture score.",
             "evidence_drove_score": QUOTE,
         })
@@ -76,6 +79,16 @@ def main():
                 target_window_bytes=window,
             )
         (args.directory / f"{name}.json").write_text(result.to_json() + "\n", encoding="utf-8")
+
+    # Deliberately use the native default, a fraction and a non-unit weight.
+    weighted_rubric = deepcopy(RUBRIC)
+    del weighted_rubric["dimensions"][0]["weight"]
+    weighted_rubric["dimensions"][1]["weight"] = 2.5
+    weighted_rubric["dimensions"][2]["weight"] = 3
+    with patch("hermes_rubric.backends.call", side_effect=scripted_transport((7, 8, 9))):
+        weighted = assess(TARGET, target_name="synthetic-dispatch.txt", rubric=weighted_rubric,
+                          backend="synthetic-junit-control")
+    (args.directory / "weighted.json").write_text(weighted.to_json() + "\n", encoding="utf-8")
 
     # Directory file sizes can be unavailable even when all files are read.
     directory = LoadedInput(TARGET, "synthetic-dir", None, 1, 1, directory=True)

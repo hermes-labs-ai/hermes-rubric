@@ -96,6 +96,22 @@ class ExportTests(unittest.TestCase):
                 self.assertEqual(self.run_export(f"invalid={source}").returncode, 2)
                 self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
 
+    def test_reject_inflated_aggregate_in_otherwise_valid_transport(self):
+        result = json.loads((FIXTURES / "below.json").read_bytes())
+        result["aggregate"] = 9
+        source = self.folder / "inflated.json"
+        source.write_text(json.dumps(result))
+        self.assertEqual(self.run_export(f"inflated={source}").returncode, 2)
+        self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
+
+    def test_accept_native_unequal_and_default_weights_with_rounding(self):
+        source = FIXTURES / "weighted.json"
+        result = json.loads(source.read_bytes())
+        self.assertNotIn("weight", result["rubric"]["dimensions"][0])
+        self.assertEqual(result["aggregate"], 8.3)
+        self.assertEqual(self.run_export(f"weighted={source}", threshold="8.3").returncode, 0)
+        self.assertEqual(self.run_export(f"weighted={source}", threshold="8.4").returncode, 1)
+
     def test_reject_malformed_citation_entries_in_complete_high_scores(self):
         invalid_sources = [{
             "quote": "Pickup confirmation recorded.", "evidence_id": "S1:E1",
