@@ -1,0 +1,57 @@
+description: Evidence-first scoring for synthetic support handoffs
+prompts:
+  - "{{handoff}}"
+providers:
+  - echo
+tests:
+  - description: Accepted handoff
+    vars:
+      handoff: "Ticket DEMO-41. Owner: Support. Next: confirm the replacement address."
+    assert:
+      - type: python
+        value: file://replay_backend.py
+        config: &replay
+          backend: promptfoo-handoff-replay
+          minimum_score: 7
+          rubric:
+            rubric_intent: Check that a support handoff identifies the ticket, owner, and next step.
+            target_type: agent-output
+            dimensions:
+              - id: reference
+                name: Ticket reference
+                description: Identifies the ticket.
+                evidence_instructions: Quote the ticket reference.
+                weight: 1
+              - id: owner
+                name: Responsible team
+                description: Identifies the team taking the next step.
+                evidence_instructions: Quote the named team.
+                weight: 1
+              - id: next_step
+                name: Next step
+                description: Specifies an observable action for the team.
+                evidence_instructions: Quote the requested action.
+                weight: 1
+  - description: Handoff missing owner and next step
+    vars:
+      handoff: "Ticket DEMO-41. Someone will get back to you."
+    assert:
+      - type: python
+        value: file://replay_backend.py
+        config: *replay
+  - description: Handoff outside the evidence window
+    vars:
+      handoff: "Ticket DEMO-41. Owner: Support. Next: confirm the replacement address."
+    assert:
+      - type: python
+        value: file://replay_backend.py
+        config:
+          <<: *replay
+          target_window_bytes: 28
+  - description: Assessor unavailable
+    vars:
+      handoff: "Fixture deliberately unavailable."
+    assert:
+      - type: python
+        value: file://replay_backend.py
+        config: *replay
