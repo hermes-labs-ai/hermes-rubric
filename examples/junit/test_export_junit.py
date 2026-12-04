@@ -96,6 +96,16 @@ class ExportTests(unittest.TestCase):
                 self.assertEqual(self.run_export(f"invalid={source}").returncode, 2)
                 self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
 
+    def test_reject_malformed_citation_entries_in_complete_high_scores(self):
+        for entries in ([None], [{}], [{"quote": " ", "evidence_id": "S1:E1"}]):
+            result = json.loads((FIXTURES / "complete.json").read_bytes())
+            result["evidence_citations"][0]["citations"] = entries
+            source = self.folder / "invalid-citation.json"
+            source.write_text(json.dumps(result))
+            with self.subTest(entries=entries):
+                self.assertEqual(self.run_export(f"invalid={source}").returncode, 2)
+                self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
+
     def test_complete_unknown_directory_bytes_are_accepted(self):
         source = FIXTURES / "unknown-bytes.json"
         coverage = json.loads(source.read_bytes())["coverage"]

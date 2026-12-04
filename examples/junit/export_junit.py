@@ -66,6 +66,13 @@ def validate_coverage(coverage, receipt_coverage):
     return status
 
 
+def citation_is_valid(citation):
+    return isinstance(citation, dict) and all(
+        isinstance(citation.get(field), str) and bool(citation[field].strip())
+        for field in ("quote", "evidence_id", "location", "source_class")
+    )
+
+
 def validate(result):
     require(result["schema_version"] == "1.0", "Unsupported assessment schema")
     require(score_is_valid(result["aggregate"]), "Invalid aggregate")
@@ -102,6 +109,11 @@ def validate(result):
         all(type(item["evidence_found"]) is bool and isinstance(item["citations"], list)
             for item in evidence),
         "Invalid evidence shape",
+    )
+
+    require(
+        all(citation_is_valid(citation) for item in evidence for citation in item["citations"]),
+        "Invalid citation shape",
     )
 
     coverage_status = validate_coverage(result["coverage"], pipeline["coverage"])
