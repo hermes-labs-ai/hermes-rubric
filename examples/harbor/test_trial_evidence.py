@@ -47,6 +47,16 @@ class TrialEvidenceTests(unittest.TestCase):
         self.assertFalse(report["selected_reward_present"])
         self.assertEqual(report["state"], "held_unscored_trial")
 
+    def test_null_reward_map_is_an_unscored_native_result(self):
+        report = inspect_trial(trial(verifier_result={"rewards": None}))
+        self.assertEqual(report["state"], "held_unscored_trial")
+        self.assertFalse(report["harbor_reward_valid"])
+
+    def test_large_finite_integer_reward_does_not_require_float_conversion(self):
+        large = 10**400
+        report = inspect_trial(trial(verifier_result={"rewards": {"reward": large}}))
+        self.assertEqual(report["selected_reward"], large)
+
     def test_no_finish_holds_the_trial(self):
         report = inspect_trial(trial(finished_at=None))
         self.assertEqual(report["state"], "held_incomplete_trial")

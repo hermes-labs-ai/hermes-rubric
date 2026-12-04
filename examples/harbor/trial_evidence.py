@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 from collections.abc import Mapping
 from hashlib import sha256
-import json
 from math import isfinite
 from pathlib import Path
 
@@ -40,16 +40,16 @@ def inspect_trial(
     step_errors = sum(step.exception_info is not None for step in trial.step_results or ())
     start, finish = trial.started_at, trial.finished_at
     completed = start is not None and finish is not None
-    if completed:
-        if start.utcoffset() is None or finish.utcoffset() is None or finish < start:
-            raise ValueError("Invalid Harbor trial timestamps")
+    if completed and (start.utcoffset() is None or finish.utcoffset() is None or finish < start):
+        raise ValueError("Invalid Harbor trial timestamps")
 
-    raw_rewards = (raw.get("verifier_result") or {}).get("rewards", {})
+    raw_rewards = (raw.get("verifier_result") or {}).get("rewards") or {}
     selected = raw_rewards.get(reward_key)
-    if selected is not None:
-        native_reward = trial.verifier_result.rewards[reward_key]
-        if type(selected) not in (int, float) or not isfinite(native_reward):
-            raise ValueError("Selected Harbor reward must be a finite JSON number")
+    if selected is not None and (
+        type(selected) not in (int, float) or
+        (type(selected) is float and not isfinite(selected))
+    ):
+        raise ValueError("Selected Harbor reward must be a finite JSON number")
 
     reward_valid = trial.reward_valid
     if trial_error or step_errors:
