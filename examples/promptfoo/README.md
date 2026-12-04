@@ -21,10 +21,10 @@ python -m pip install hermes-rubric==1.2.3
 export PROMPTFOO_PYTHON="$(command -v python)"
 export PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1
 
-status=0
+replay_exit_code=0
 npx --yes promptfoo@0.127.0 eval --config promptfooconfig.yaml \
-  --no-cache --max-concurrency 1 --output results.json || status=$?
-test "$status" = 100 && python verify_replay.py results.json
+  --no-cache --max-concurrency 1 --output results.json || replay_exit_code=$?
+test "$replay_exit_code" = 100 && python verify_replay.py results.json
 ```
 
 Initial dependency installation needs network access. Once the dependencies
