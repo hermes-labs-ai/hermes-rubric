@@ -8,6 +8,11 @@ import sys
 from pathlib import Path
 
 
+def require(condition: bool, explanation: str) -> None:
+    if not condition:
+        raise ValueError(explanation)
+
+
 def main(path: Path) -> None:
     export = json.loads(path.read_text(encoding="utf-8"))["results"]
     cases = {case["testCase"]["description"]: case for case in export["results"]}
@@ -15,43 +20,57 @@ def main(path: Path) -> None:
         "Accepted handoff": (True, 0.9, "assessed", "complete"),
         "Handoff missing owner and next step": (False, 0.5, "assessed", "complete"),
         "Handoff outside the evidence window": (False, 0, "partial_coverage", "partial"),
+        "Evidence claim without a citation": (False, 0, "unsupported_evidence", "complete"),
         "Assessor unavailable": (False, 0, "assessment_error", None),
     }
-    assert len(export["results"]) == len(expected) and cases.keys() == expected.keys()
+    require(
+        len(export["results"]) == len(expected) and cases.keys() == expected.keys(),
+        "Unexpected replay cases",
+    )
     stats = export["stats"]
-    assert (stats["successes"], stats["failures"], stats["errors"]) == (1, 3, 0)
-    assert stats["tokenUsage"]["total"] == 0
+    require((stats["successes"], stats["failures"], stats["errors"]) == (1, 4, 0), "Unexpected totals")
+    require(stats["tokenUsage"]["total"] == 0, "Replay used model tokens")
 
     for name, (passed, score, status, coverage) in expected.items():
         case = cases[name]
-        assert case["success"] == passed and case["score"] == score, name
+        require(case["success"] == passed and case["score"] == score, f"{name}: score or result")
         (grade,) = case["gradingResult"]["componentResults"]
         metadata = grade["metadata"]
-        assert metadata["hermes_status"] == status, name
+        require(metadata["hermes_status"] == status, f"{name}: status")
         if coverage is None:
-            assert metadata["hermes_stage"] == "evidence", name
-            assert "hermes_rubric" not in metadata, name
+            require(metadata["hermes_stage"] == "evidence", f"{name}: failure stage")
+            require(metadata["hermes_failure_kind"] == "timeout", f"{name}: failure kind")
+            require("hermes_rubric" not in metadata, f"{name}: assessment unexpectedly present")
             continue
 
         assessment = metadata["hermes_rubric"]
         receipt = assessment["receipt"]
-        assert assessment["schema_version"] == "1.0", name
-        assert receipt["pipeline"]["result_schema_version"] == assessment["schema_version"], name
-        assert assessment["coverage"]["status"] == coverage, name
-        assert receipt["pipeline"]["coverage"] == assessment["coverage"], name
-        assert receipt["backend"] == "promptfoo-handoff-replay", name
+        require(assessment["schema_version"] == "1.0", f"{name}: schema")
+        require(
+            receipt["pipeline"]["result_schema_version"] == assessment["schema_version"],
+            f"{name}: receipt schema",
+        )
+        require(assessment["coverage"]["status"] == coverage, f"{name}: coverage")
+        require(receipt["pipeline"]["coverage"] == assessment["coverage"], f"{name}: receipt coverage")
+        require(receipt["backend"] == "promptfoo-handoff-replay", f"{name}: backend")
         output = case["testCase"]["vars"]["handoff"]
-        digest = receipt["inputs"]["target_hash_sha256"]
-        assert digest and hashlib.sha256(output.encode("utf-8")).hexdigest().startswith(digest), name
+        digest = hashlib.sha256(output.encode("utf-8")).hexdigest()[:16]
+        require(receipt["inputs"]["target_hash_sha256"] == digest, f"{name}: target digest")
+        if status == "unsupported_evidence":
+            require(assessment["aggregate"] >= 7, f"{name}: fixture did not reach the suite minimum")
+            require(
+                any(item["evidence_found"] and not item["citations"] for item in assessment["evidence_citations"]),
+                f"{name}: the Rubric result did not contain an unsupported evidence claim",
+            )
 
     grade = cases["Accepted handoff"]["gradingResult"]["componentResults"][0]
     accepted = grade["metadata"]["hermes_rubric"]
-    assert [item["citations"][0]["quote"] for item in accepted["evidence_citations"]] == [
-        "Ticket DEMO-41",
-        "Owner: Support",
-        "Next: confirm the replacement address",
-    ]
-    print("Promptfoo replay verified four cases, including Rubric coverage and receipt.")
+    quoted = [item["citations"][0]["quote"] for item in accepted["evidence_citations"]]
+    require(
+        quoted == ["Ticket DEMO-41", "Owner: Support", "Next: confirm the replacement address"],
+        "Accepted handoff quotes do not match the fixture",
+    )
+    print("Promptfoo replay verified five cases, including Rubric coverage and receipt.")
 
 
 if __name__ == "__main__":

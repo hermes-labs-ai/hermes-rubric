@@ -13,37 +13,49 @@ pipeline and native Promptfoo assertion transport with synthetic support
 handoffs. The fixture verifies integration behavior. Inference quality
 requires a separate evaluation with a real backend.
 
-From this directory, create and activate a Python 3.10+ virtual environment,
-install the released wheel, and use Node.js 24.15.0 or later in the 24.x line:
+From this directory, activate a virtual environment with a supported Python
+release and install the pinned Rubric wheel. Use a Node.js version declared by
+the pinned Promptfoo package. [Rubric release metadata](https://pypi.org/project/hermes-rubric/1.2.3/) ·
+[Promptfoo package metadata](https://registry.npmjs.org/promptfoo/0.127.0)
 
 ```sh
 python -m pip install hermes-rubric==1.2.3
 export PROMPTFOO_PYTHON="$(command -v python)"
 export PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1
 
-replay_exit_code=0
-npx --yes promptfoo@0.127.0 eval --config promptfooconfig.yaml \
-  --no-cache --max-concurrency 1 --output results.json || replay_exit_code=$?
-test "$replay_exit_code" = 100 && python verify_replay.py results.json
+(
+  replay_dir="$(mktemp -d)" || exit
+  replay_file="$replay_dir/results.json"
+  export PROMPTFOO_CONFIG_DIR="$replay_dir/promptfoo"
+  export PROMPTFOO_LOG_DIR="$replay_dir/logs" PROMPTFOO_FAILED_TEST_EXIT_CODE=100
+  replay_exit_code=0
+  npx --yes promptfoo@0.127.0 eval --config promptfooconfig.yaml \
+    --no-cache --max-concurrency 1 --output "$replay_file" || replay_exit_code=$?
+  test "$replay_exit_code" = 100 && python verify_replay.py "$replay_file" &&
+    printf 'Replay export: %s\n' "$replay_file"
+)
 ```
 
 Initial dependency installation needs network access. Once the dependencies
 are present, the evaluation runs locally without credentials, model calls, or
-live targets. Promptfoo exits with status 100 because the suite contains
-intentional failures. The suite asserts the following synthetic outcomes:
+live targets. Promptfoo reports [exit status 100](https://www.promptfoo.dev/docs/usage/command-line/#promptfoo-eval)
+because the suite contains intentional failures. The [export verifier](verify_replay.py)
+checks these synthetic outcomes:
 
 | Handoff | Promptfoo result | Rubric result |
 | --- | --- | --- |
 | Ticket, owner, and next action present | Pass | Complete coverage, 9/10 |
 | Owner and next action missing | Fail | Complete coverage, 5/10 |
 | Evidence window too short | Fail | Partial coverage and a retained receipt |
-| Assessor unavailable | Fail | Assessment error at the evidence stage |
+| Positive evidence claim without a citation | Fail | Assessment receipt retained for inspection |
+| Assessor unavailable | Fail | Timeout at the evidence stage |
 
 ## Use the assertion in your own suite
 
 Copy `hermes_assert.py` beside the suite. Point the Python assertion at
 `file://hermes_assert.py` and supply an explicit backend, the suite's
-`minimum_score` on the Rubric 0–10 scale, and a frozen `rubric` mapping.
+`minimum_score` on the [Rubric scale](../../docs/API.md), and a frozen
+`rubric` mapping.
 The configuration in this example shows the complete rubric shape. Choose a
 [documented backend](../../docs/BACKENDS.md), such as a running local Ollama
 instance with a supported model. The optional `target_window_bytes` setting
@@ -53,9 +65,16 @@ In the Promptfoo JSON export, each case's
 `gradingResult.componentResults[0].metadata` contains `hermes_status` and,
 after a completed assessment, the full `hermes_rubric` object. Check
 `hermes_status` before interpreting the normalized score. Promptfoo records
-zero for an assessment error or partial coverage as a fail-closed assertion
-result. The preserved Rubric payload reports the actual measurements for
-partial coverage. Treat both conditions as requests to investigate.
+zero for assessment errors, partial coverage, and positive evidence claims
+without a checked citation. The preserved Rubric payload retains the actual
+measurement when available. An assessment error reports the Rubric stage and a
+failure category when identifiable. Raw provider messages stay out of the export.
+
+Treat evaluated text as untrusted. A checked quote establishes that the
+words appeared in the output. The grading model still decides whether they
+support the criterion and can be influenced by the evaluated text. Apply
+deterministic Promptfoo assertions for checks you can specify exactly, and
+require independent validation for consequential decisions.
 
 The export can include evaluated text, quoted excerpts and model-generated
 rationales. Store it with the same access controls as your evaluation inputs.

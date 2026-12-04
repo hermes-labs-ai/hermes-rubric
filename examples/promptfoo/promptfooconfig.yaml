@@ -17,16 +17,19 @@ tests:
             rubric_intent: Check that a support handoff identifies the ticket, owner, and next step.
             target_type: agent-output
             dimensions:
+              # FM-23 in ../../calibration/failure-mode-taxonomy.md
               - id: reference
                 name: Ticket reference
                 description: Identifies the ticket.
                 evidence_instructions: Quote the ticket reference.
                 weight: 1
+              # FM-08 in ../../calibration/failure-mode-taxonomy.md
               - id: owner
                 name: Responsible team
                 description: Identifies the team taking the next step.
                 evidence_instructions: Quote the named team.
                 weight: 1
+              # FM-17 in ../../calibration/failure-mode-taxonomy.md
               - id: next_step
                 name: Next step
                 description: Specifies an observable action for the team.
@@ -48,6 +51,13 @@ tests:
         config:
           <<: *replay
           target_window_bytes: 28
+  - description: Evidence claim without a citation
+    vars:
+      handoff: "Fixture omits citations. Ticket DEMO-41. Owner: Support. Next: confirm the replacement address."
+    assert:
+      - type: python
+        value: file://replay_backend.py
+        config: *replay
   - description: Assessor unavailable
     vars:
       handoff: "Fixture deliberately unavailable."

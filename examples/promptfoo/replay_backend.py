@@ -28,14 +28,15 @@ class ReplayBackend:
     def call(self, prompt, max_tokens=2048):
         if prompt.startswith("You are an evidence collector."):
             if "Fixture deliberately unavailable." in prompt:
-                raise RuntimeError("fixture assessment unavailable")
+                raise TimeoutError("fixture assessment timed out")
             dim_id = re.search(r'"dim_id": "([^"]+)"', prompt)[1]
             section = re.search(r'<SECTION id="([^"]+)"[^>]*>\n(.*?)</SECTION>', prompt, re.S)
             quote = QUOTES[dim_id]
             found = bool(section and quote in section[2])
+            omit_citation = "Fixture omits citations." in prompt
             citations = (
                 [{"quote": quote, "evidence_id": section[1], "source_class": "other"}]
-                if found
+                if found and not omit_citation
                 else []
             )
             return json.dumps(
