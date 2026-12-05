@@ -104,7 +104,9 @@ print(payload["receipt"])
 
 The aggregate is a signal, not a verdict.
 
-Render a saved result for human review without calling a backend or rescoring:
+To render a saved result for human review, install from a checkout of the
+current source with `python -m pip install .`. Rendering uses the saved
+assessment and runs without a backend:
 
 ```bash
 hermes-rubric render assessment.json --out assessment.md
