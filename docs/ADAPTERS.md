@@ -89,9 +89,9 @@ see `--model` and `--model-role` in the
 
 The Hermes grader needs structured JSON from its model. If the grader reports
 `Could not extract valid JSON` while using Ollama, choose another configured
-grader with `-S backend=...`. The
-[backend setup guide](quickstart.md#pick-a-backend-explicitly) lists the
-prerequisites for each option.
+grader with `-S backend=...`. See the
+[built-in backend matrix](BACKENDS.md#built-in-matrix) for alternatives and
+their prerequisites.
 
 From Python, use the same scorer in a task:
 
