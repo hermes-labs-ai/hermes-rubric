@@ -65,6 +65,11 @@ Install the optional scorer integration:
 pip install "hermes-rubric[inspect]"
 ```
 
+Scoring also needs a model backend. The install above provides the Inspect
+adapter. Before running the example, start Ollama and install a supported
+model from the [backend setup guide](quickstart.md#pick-a-backend-explicitly),
+or choose another configured backend explicitly.
+
 Inspect registers it as `hermes_rubric/hermes_rubric_scorer`, so it can score
 new tasks or re-score an existing eval log without changing the evaluated
 agent:
@@ -72,8 +77,21 @@ agent:
 ```bash
 inspect score run.eval \
   --scorer hermes_rubric/hermes_rubric_scorer \
+  -S backend=ollama-local \
   -S intent="Assess whether the answer is accurate and evidence-supported."
 ```
+
+Re-score eval logs you trust. `-S backend=ollama-local` selects the Hermes
+grader. Inspect separately loads the model and model roles recorded in the log,
+which may require provider packages or credentials. To change those settings,
+see `--model` and `--model-role` in the
+[Inspect score reference](https://inspect.aisi.org.uk/reference/inspect_score.html).
+
+The Hermes grader needs structured JSON from its model. If the grader reports
+`Could not extract valid JSON` while using Ollama, choose another configured
+grader with `-S backend=...`. See the
+[built-in backend matrix](BACKENDS.md#built-in-matrix) for alternatives and
+their prerequisites.
 
 From Python, use the same scorer in a task:
 
