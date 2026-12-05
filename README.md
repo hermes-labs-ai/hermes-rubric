@@ -29,14 +29,20 @@ The base package requires Python 3.10 or newer and PyYAML:
 pip install hermes-rubric
 ```
 
-GitHub Copilot CLI can load the repository's on-demand `hermes-rubric` skill:
+Install the `hermes-rubric` skill for GitHub Copilot CLI from the
+[Hermes Labs marketplace](https://github.com/hermes-labs-ai/plugins):
 
 ```bash
-copilot plugin install hermes-labs-ai/hermes-rubric
+copilot plugin marketplace add hermes-labs-ai/plugins
+copilot plugin install hermes-rubric@hermes-labs-copilot
 copilot skill list
 ```
 
-The root `plugin.json` follows [Copilot CLI's Agent Plugins 1.0 layout](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#file-locations), which discovers `skills/` next to the manifest.
+If you previously installed Rubric directly from this repository, check
+`copilot plugin list --json`. A Rubric row with an empty `marketplace` is
+the direct install. Remove that copy with `copilot plugin uninstall hermes-rubric`
+so Copilot loads the marketplace skill. See the [current skill guidance](skills/hermes-rubric/SKILL.md)
+in this repository.
 
 The plugin supplies guidance, not the Python package or a scoring backend.
 Install the CLI package above and configure one of the documented backends
