@@ -9,6 +9,10 @@ python -m pip install -r examples/agent_framework/requirements.txt
 python -m examples.agent_framework.demo
 ```
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hermes-labs-ai/hermes-rubric/blob/main/examples/agent_framework/agent_framework_replay.ipynb)
+
+To run the same replay in a hosted notebook, open [`agent_framework_replay.ipynb`](agent_framework_replay.ipynb) in Google Colab. It installs the pinned releases with OpenTelemetry API 1.46.1, checks out this example at a fixed commit, and needs no API key.
+
 The scripted backend and saved responses need no agent run, API key, or provider connection. The fixture's caller-defined policy passes the complete case and fails the partial case while preserving its score and coverage details. A scripted provider failure produces an error item with an empty score list. Compare `attempted_items` with the framework's `total`, which counts only pass and fail. See the [pinned framework result contract](https://github.com/microsoft/agent-framework/blob/afb2000e3f724272deb81e2cbe5c6384ba6818ae/python/packages/core/agent_framework/_evaluation.py#L309-L505).
 
 For your own text responses, supply a rubric, an explicit Hermes backend, and a `pass_when` predicate. The predicate alone sets pass or fail. It can read the complete Hermes assessment, including coverage. For advisory scoring, call `hermes_rubric.assess_async` directly and keep its measurement outside Agent Framework pass/fail totals. An Agent Framework score with `passed=None` does not establish a native ungated item status.
