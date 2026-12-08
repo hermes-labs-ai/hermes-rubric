@@ -110,6 +110,27 @@ assessment—including citations, coverage facts, and receipt—is stored under
 threshold or retry the evaluated agent. Assessment errors fail scoring by
 default; `fail_on_error=False` records a visible unscored sample instead.
 
+### Check coverage after scoring
+
+Download and set up the local reader from the
+[Inspect AI log coverage guide](https://hermes-labs.ai/research/inspect-ai-score-missing-samples).
+From the extracted reader directory, compare the scored `.eval` log with a
+`planned.json` roster built independently from your intended dataset selection
+and epochs. Each row contains a sample `id` and an `epoch`.
+
+```bash
+python audit.py ./run.eval ./planned.json hermes_rubric_scorer
+```
+
+Use the scorer key recorded in the log if it differs from
+`hermes_rubric_scorer`. With `fail_on_error=False`, a grader failure can
+appear as `explicit_unscored`: the sample was logged and the scorer recorded
+an unscored result. `missing_log_record` means the planned ID and epoch have
+no matching record in the log. Compare those counts with Inspect’s native
+`scored_samples` and `unscored_samples`. Read Rubric’s native `mean` from
+the Inspect log. The reader reports `accuracy: null` because Rubric’s default
+metrics are mean and standard error.
+
 ## OpenAI Agents SDK adapter
 
 Install the optional adapter:
