@@ -9,6 +9,10 @@ python -m pip install -r examples/agent_framework/requirements.txt
 python -m examples.agent_framework.demo
 ```
 
+Use the example's requirements file as written. It pins OpenTelemetry API 1.45.0 because
+Agent Framework Core 1.26.0 passes its logger version positionally, which
+OpenTelemetry API 1.46.0 rejects. The pin applies only to this example.
+
 The scripted backend and saved responses need no agent run, API key, or provider connection. The fixture's caller-defined policy passes the complete case and fails the partial case while preserving its score and coverage details. A scripted provider failure produces an error item with an empty score list. Compare `attempted_items` with the framework's `total`, which counts only pass and fail. See the [pinned framework result contract](https://github.com/microsoft/agent-framework/blob/afb2000e3f724272deb81e2cbe5c6384ba6818ae/python/packages/core/agent_framework/_evaluation.py#L309-L505).
 
 For your own text responses, supply a rubric, an explicit Hermes backend, and a `pass_when` predicate. The predicate alone sets pass or fail. It can read the complete Hermes assessment, including coverage. For advisory scoring, call `hermes_rubric.assess_async` directly and keep its measurement outside Agent Framework pass/fail totals. An Agent Framework score with `passed=None` does not establish a native ungated item status.
