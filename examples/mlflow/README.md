@@ -18,3 +18,22 @@ The demo uses fictional handoff text, a scripted backend, and a temporary SQLite
 For your data, import `make_scorer` from `hermes_scorer.py`, pass your rubric, registered backend name and output key. Use unique dimension IDs with letters, numbers, underscores, or hyphens, then pass the returned scorer to `mlflow.genai.evaluate`. The backend and tracking store you select may see your output text. The trace can retain quoted evidence and the receipt. Use a storage and backend policy appropriate for that data.
 
 This example lives in the Hermes Rubric source tree. Installing it does not add MLflow to the base Hermes Rubric package.
+
+### Translation acceptance fixture
+
+Run `python translation.py` in the same environment to compare a faithful
+translation, a fluent translation that omits an approval condition, and a
+translation with no source text. The fixture uses scripted scores and the
+same adapter. It reads back the stored trace for each case.
+
+The first two traces retain aggregate and dimension scores with a citation
+to the required source condition. The missing-source trace retains fluency and the other
+source-independent scores. It records `SOURCE_UNAVAILABLE` with a null condition score. It emits no
+aggregate score because the full rubric could not be assessed.
+
+Install pytest in the example environment to check those trace results:
+
+```sh
+python -m pip install pytest
+python -m pytest test_translation.py
+```
