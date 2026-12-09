@@ -9,6 +9,7 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
 
 from hermes_scorer import SCORER_NAME, make_scorer
 
@@ -17,6 +18,7 @@ from hermes_rubric.backends import register
 CONDITION = "Expédiez le colis seulement après approbation."
 FAITHFUL = "Ship the parcel only after approval."
 OMISSION = "Ship the parcel."
+_TRACKING_LOCK = Lock()
 CASES = {
     "faithful": (CONDITION, FAITHFUL),
     "omitted-condition": (CONDITION, OMISSION),
@@ -128,14 +130,24 @@ def make_translation_scorer():
     def translation_fixture(outputs):
         source = outputs["source"]
         translation = outputs["translation"]
-        if source is not None:
+        if source is not None and source.strip():
             return full(outputs={"text": f"Source: {source}\nTranslation: {translation}"})
 
         available = source_independent(outputs={"text": f"Translation: {translation}"})
         if isinstance(available, Feedback):
             # The adapter returns a single Feedback on error.
             available = [available]
-        return [item for item in available if item.name != f"{SCORER_NAME}/aggregate" or item.error is not None] + [
+        visible = []
+        subset_metadata = {}
+        for item in available:
+            if item.name.endswith("/aggregate") and item.error is None:
+                subset_metadata = item.metadata or {}
+            else:
+                visible.append(item)
+        for item in visible:
+            if item.name.endswith("/dimension/fluency"):
+                item.metadata = {**(item.metadata or {}), **subset_metadata}
+        return visible + [
             Feedback(
                 name=f"{SCORER_NAME}/dimension/condition",
                 value=None,
@@ -152,8 +164,8 @@ def make_translation_scorer():
 def run():
     import mlflow
 
-    previous_uri = mlflow.get_tracking_uri()
-    with TemporaryDirectory(prefix="hermes-mlflow-translation-") as directory:
+    with _TRACKING_LOCK, TemporaryDirectory(prefix="hermes-mlflow-translation-") as directory:
+        previous_uri = mlflow.get_tracking_uri()
         root = Path(directory)
         try:
             mlflow.set_tracking_uri(f"sqlite:///{root / 'tracking.sqlite'}")

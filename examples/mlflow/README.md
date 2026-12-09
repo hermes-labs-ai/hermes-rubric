@@ -28,7 +28,8 @@ same adapter. It reads back the stored trace for each case.
 
 The first two traces retain aggregate and dimension scores with a citation
 to the required source condition. The missing-source trace retains fluency and the other
-source-independent scores. It records `SOURCE_UNAVAILABLE` with a null condition score. It emits no
+source-independent scores and stores their coverage and receipt with the
+fluency feedback. It records `SOURCE_UNAVAILABLE` with a null condition score. It emits no
 aggregate score because the full rubric could not be assessed.
 
 Install pytest in the example environment to check those trace results:

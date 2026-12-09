@@ -2,6 +2,9 @@
 
 import json
 
+import translation
+from mlflow.entities import Feedback
+
 from translation import CONDITION, OMISSION, TranslationFixtureBackend, make_translation_scorer, run
 
 PREFIX = "hermes_rubric"
@@ -29,6 +32,10 @@ def test_translation_trace_preserves_available_and_unavailable_evidence(monkeypa
     assert set(missing) == {PRESERVATION} | SOURCE_INDEPENDENT
     for name in SOURCE_INDEPENDENT:
         assert missing[name]["feedback"] == {"value": 8}
+    fluency = missing[f"{PREFIX}/dimension/fluency"]["metadata"]
+    assert fluency["schema_version"] == "1.0"
+    assert json.loads(fluency["coverage"])["status"] == "complete"
+    assert json.loads(fluency["receipt"])["inputs"]["target_hash_sha256"]
     assert missing[PRESERVATION]["feedback"]["value"] is None
     assert missing[PRESERVATION]["feedback"]["error"]["error_code"] == "SOURCE_UNAVAILABLE"
 
@@ -47,3 +54,26 @@ def test_missing_source_preserves_an_adapter_failure(monkeypatch):
         AGGREGATE: (None, "HERMES_SCORE"),
         PRESERVATION: (None, "SOURCE_UNAVAILABLE"),
     }
+
+
+def test_blank_source_keeps_partial_dimension_and_receipt(monkeypatch):
+    metadata = {"schema_version": "1.0", "coverage": '{"status":"partial"}', "receipt": "{}"}
+
+    def stub_adapter(**kwargs):
+        def partial(outputs):
+            assert outputs["text"] == f"Translation: {OMISSION}"
+            return [
+                Feedback(name=f"{PREFIX}/partial/aggregate", value=8, metadata=metadata),
+                Feedback(name=f"{PREFIX}/partial/dimension/fluency", value=8),
+            ]
+        return partial
+
+    monkeypatch.setattr(translation, "make_scorer", stub_adapter)
+    for source in ("", "  "):
+        feedback = make_translation_scorer()(outputs={"source": source, "translation": OMISSION})
+        assert {item.name: item.value for item in feedback} == {
+            f"{PREFIX}/partial/dimension/fluency": 8,
+            PRESERVATION: None,
+        }
+        assert feedback[0].metadata == metadata
+        assert feedback[1].error.error_code == "SOURCE_UNAVAILABLE"
