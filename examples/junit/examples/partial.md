@@ -22,6 +22,10 @@ Uninspected material is not evidence of an absent feature or defect.
 
 The aggregate is a measurement, not a pass/fail verdict.
 
+> The original “Whole document” citation label describes only the excerpt
+> supplied to the evidence collector. [Coverage](#coverage) shows how much
+> of the dispatch note was inspected.
+
 ### Check 1 (check\_1)
 
 **Score:** 9
