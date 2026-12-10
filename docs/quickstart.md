@@ -2,6 +2,9 @@
 
 ## Create a Markdown report offline
 
+Open the [sample Markdown report](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/examples/partial.md)
+to see why the example policy holds a high-scoring result with partial coverage.
+
 Generate synthetic assessment JSON with the released assessment API and render
 it with the CLI from this checkout. The
 [fixture generator](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/make_fixtures.py)
