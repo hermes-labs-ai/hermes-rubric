@@ -11,6 +11,7 @@ legacy JSON keys are preserved.
 ```
 hermes-rubric --target <path> [options]
 hermes-rubric --version
+hermes-rubric render <result.json|-> [--out <report.md>]
 hermes-rubric kappa --run1 <result_a.json> --run2 <result_b.json>
 ```
 
@@ -42,6 +43,21 @@ When a target or directory exceeds the configured window/source limits,
 inspected. Missing evidence under partial coverage is not proof of absence.
 
 ## Subcommands
+
+### `render`
+
+Install from the current checkout with `python -m pip install .` to render a
+saved assessment as Markdown:
+
+```bash
+hermes-rubric render result.json --out report.md
+```
+
+Pass `-` to read the assessment JSON from stdin. Omit `--out` to write Markdown
+to stdout. Rendering preserves the stored evidence, coverage, scores, hedges,
+and receipt without calling a backend. See the
+[offline walkthrough](quickstart.md#create-a-markdown-report-offline) to
+generate and render synthetic assessments.
 
 ### `kappa`
 

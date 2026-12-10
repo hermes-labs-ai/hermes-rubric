@@ -1,5 +1,54 @@
 # Quickstart
 
+## Create a Markdown report offline
+
+Generate synthetic assessment JSON with the released assessment API and render
+it with the CLI from this checkout. The
+[fixture generator](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/make_fixtures.py)
+uses a frozen rubric and scripted backend responses. The assessment and
+rendering run locally without a model, API key, or network connection after
+installation.
+
+Run from the root of a checkout of this repository. The first install pins the
+[fixture generator's release](https://pypi.org/project/hermes-rubric/1.2.3/).
+The second installs the renderer from the checkout, which has `render` ahead
+of the published release.
+
+```bash
+(
+  set -e
+  report_dir="$(mktemp -d "${TMPDIR:-/tmp}/hermes-rubric-report.XXXXXXXX")"
+  printf 'Reports and source JSON will be saved in %s\n' "$report_dir"
+  python3 -m venv "$report_dir/.venv"
+  . "$report_dir/.venv/bin/activate"
+  python -m pip install hermes-rubric==1.2.3
+  python examples/junit/make_fixtures.py "$report_dir/json"
+  python -m pip install .
+  for control in complete below partial; do
+    hermes-rubric render "$report_dir/json/$control.json" --out "$report_dir/$control.md"
+  done
+)
+```
+
+Open the three Markdown files in the printed directory. Start with **Coverage**,
+then check the pickup confirmation quote and its location under **Scores**.
+The **Receipt** preserves the original backend and rubric hash. The JSON
+files remain available for automation.
+
+Apply the [example policy](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit)
+of complete coverage, citations for every dimension, and a minimum score of
+8. The example decisions below apply that policy to the measurements in each
+report.
+
+| Report | Recorded aggregate and coverage | Example decision |
+| --- | --- | --- |
+| `complete.md` | [9.0/10.0, complete](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/fixtures/complete.json) | Pass |
+| `below.md` | [5.0/10.0, complete](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/fixtures/below.json) | Fail for low score |
+| `partial.md` | [9.0/10.0, partial](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/fixtures/partial.json) | Hold for wider inspection |
+
+These scripted controls exercise the assessment and report format. Continue
+below to score a new target with a model backend.
+
 ## Install
 
 ```bash
@@ -10,8 +59,7 @@ hermes-rubric --version
 The pin is the release this page was verified against; drop it to take the
 latest. `--version` prints `hermes-rubric 1.2.3` — the string is built from
 `__version__` in `src/hermes_rubric/__init__.py` — and proves the install. It
-does not exercise an assessment: every score on this page comes from a backend
-call.
+does not exercise an assessment. The scoring recipe below uses a backend call.
 
 ## Pick a backend explicitly
 
@@ -28,8 +76,9 @@ somewhere you did not intend, or spend money.
 | `claude-cli` | `claude` on `PATH` and already signed in | Anthropic |
 | `openai-sdk` | `pip install "hermes-rubric[openai]"` and `OPENAI_API_KEY` set | OpenAI |
 
-If none of these is available, stop here. `hermes-rubric` has no offline
-scoring mode, and a run without a backend fails rather than inventing a score.
+Choose an available backend to score a new target. You can use the
+[offline walkthrough](#create-a-markdown-report-offline) to inspect scripted
+assessments before setting up a model.
 
 ## Run one complete synthetic assessment
 
