@@ -112,6 +112,30 @@ def test_invalid_scores_are_not_presented_as_measurements(result, field, bad):
         render_markdown(result)
 
 
+@pytest.mark.parametrize("dimension", [False, True])
+@pytest.mark.parametrize("existing", [False, True])
+def test_cli_rejects_oversized_scores_without_touching_report(result, tmp_path, capsys, dimension, existing):
+    if dimension:
+        result["per_dim_scores"][0]["score"] = 10 ** 400
+    else:
+        result["aggregate"] = 10 ** 400
+    source = tmp_path / "result.json"
+    source.write_text(json.dumps(result), encoding="utf-8")
+    destination = tmp_path / "report.md"
+    if existing:
+        destination.write_text("previous report", encoding="utf-8")
+    assert main([str(source), "--out", str(destination)]) == 2
+    captured = capsys.readouterr()
+    assert "ERROR rendering assessment:" in captured.err
+    assert "finite numbers" in captured.err
+    assert "Traceback" not in captured.err
+    assert captured.out == ""
+    if existing:
+        assert destination.read_text(encoding="utf-8") == "previous report"
+    else:
+        assert not destination.exists()
+
+
 def test_duplicate_dimension_evidence_is_not_silently_dropped(result):
     result["evidence_citations"].append(copy.deepcopy(result["evidence_citations"][0]))
     with pytest.raises(ValueError, match="duplicate evidence dim_id"):
