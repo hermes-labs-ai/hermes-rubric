@@ -55,6 +55,9 @@ def render_markdown(result: AssessmentResult | Mapping[str, Any]) -> str:
         raise ValueError(f"missing assessment field: {exc.args[0]}") from exc
     if not isinstance(scores, list) or not isinstance(evidence, list):
         raise ValueError("per_dim_scores and evidence_citations must be arrays")
+    hedge_ids = data.get("hedge_dims", [])
+    if not isinstance(hedge_ids, list) or any(not isinstance(dim, str) for dim in hedge_ids):
+        raise ValueError("hedge_dims must be an array of strings")
     evidence_by_id: dict[str, Mapping[str, Any]] = {}
     for item in evidence:
         if not isinstance(item, Mapping) or not isinstance(item.get("dim_id"), str):
@@ -99,7 +102,6 @@ def render_markdown(result: AssessmentResult | Mapping[str, Any]) -> str:
         lines.extend(["", "Uninspected material is not evidence of an absent feature or defect."])
     lines.extend(["", "## Scores", "", f"**Aggregate:** {aggregate} / {maximum}",
                   "", "The aggregate is a measurement, not a pass/fail verdict."])
-    hedge_ids = data.get("hedge_dims", [])
     seen_scores: set[str] = set()
     for score in scores:
         if not isinstance(score, Mapping) or not isinstance(score.get("dim_id"), str):

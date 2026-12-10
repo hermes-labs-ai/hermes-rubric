@@ -58,6 +58,63 @@ def test_hedged_and_no_evidence_dimensions_keep_their_recorded_scores(result):
     assert "No production evidence found\\." in production
 
 
+def _correctness_hedged(rendered: str) -> str:
+    section = rendered.split("### Correctness (correctness)")[1].split("### ")[0]
+    return next(line for line in section.splitlines() if line.startswith("**Hedged:**"))
+
+
+def test_string_hedge_dims_is_rejected_instead_of_matching_by_substring(result):
+    result["hedge_dims"] = "incorrectness"
+    with pytest.raises(ValueError, match="hedge_dims"):
+        render_markdown(result)
+
+
+def test_null_hedge_dims_is_rejected(result):
+    result["hedge_dims"] = None
+    with pytest.raises(ValueError, match="hedge_dims"):
+        render_markdown(result)
+
+
+def test_non_string_hedge_entry_is_rejected(result):
+    result["hedge_dims"] = ["correctness", 7]
+    with pytest.raises(ValueError, match="hedge_dims"):
+        render_markdown(result)
+
+
+def test_valid_hedge_dims_membership_stays_exact(result):
+    result["hedge_dims"] = ["incorrectness"]
+    assert _correctness_hedged(render_markdown(result)) == "**Hedged:** no"
+    result["hedge_dims"] = ["correctness"]
+    assert _correctness_hedged(render_markdown(result)) == "**Hedged:** yes"
+
+
+def test_missing_hedge_dims_keeps_the_empty_list_fallback(result):
+    result.pop("hedge_dims")
+    assert _correctness_hedged(render_markdown(result)) == "**Hedged:** no"
+
+
+def test_cli_malformed_hedge_dims_does_not_overwrite_existing_output(result, tmp_path, capsys):
+    source = tmp_path / "assessment.json"
+    source.write_text(json.dumps({**result, "hedge_dims": "incorrectness"}))
+    output = tmp_path / "report.md"
+    output.write_text("previous report\n")
+    assert main([str(source), "--out", str(output)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "ERROR rendering assessment" in captured.err
+    assert "hedge_dims" in captured.err
+    assert output.read_text() == "previous report\n"
+
+
+def test_cli_malformed_hedge_dims_does_not_create_output(result, tmp_path, capsys):
+    source = tmp_path / "assessment.json"
+    source.write_text(json.dumps({**result, "hedge_dims": ["correctness", None]}))
+    output = tmp_path / "missing.md"
+    assert main([str(source), "--out", str(output)]) == 2
+    assert "hedge_dims" in capsys.readouterr().err
+    assert not output.exists()
+
+
 def test_typed_result_matches_json_dictionary(result):
     typed = AssessmentResult(**{**result, "coverage": CoverageReport(**result["coverage"])})
     assert render_markdown(typed) == render_markdown(result)
