@@ -21,6 +21,9 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 Hermes turns an artifact into cited evidence, dimension scores, honest coverage facts, and caller-controlled feedback. It measures and explains; your application decides what to do next.
 
+Start with the [offline Markdown report walkthrough](docs/quickstart.md#create-a-markdown-report-offline)
+to generate and inspect synthetic assessments without a model or credentials.
+
 ## Install
 
 The base package requires Python 3.10 or newer and PyYAML:
