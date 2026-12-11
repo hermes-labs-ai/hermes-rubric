@@ -246,7 +246,7 @@ For evaluation or deployment engineering around a specific application, contact 
 - [Backends](docs/BACKENDS.md)
 - [CLI](docs/CLI.md)
 - [Benchmarks and evidence limits](docs/BENCHMARKS.md)
-- [v1.3.1 release notes](RELEASE-NOTES-v1.3.1.md)
+- [v1.3.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.1)
 - [v1.3.0 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.0)
 - [v1.2.3 release notes](RELEASE-NOTES-v1.2.3.md)
 - [v1.2.2 release notes](RELEASE-NOTES-v1.2.2.md)
