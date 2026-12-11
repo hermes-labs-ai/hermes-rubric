@@ -62,6 +62,42 @@ def test_call_ollama_backend():
 
 
 @pytest.mark.parametrize(
+    ("model_override", "model", "sampling"),
+    [
+        (None, "gemini-3.5-flash-lite", {}),
+        ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite", {"temperature": 0}),
+        ("gemini-4-neon", "gemini-4-neon", {}),
+    ],
+)
+def test_call_gemini_posts_model_options(monkeypatch, model_override, model, sampling):
+    import json
+    from hermes_rubric import backends
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("HERMES_RUBRIC_GEMINI_MODEL", raising=False)
+    if model_override is not None:
+        monkeypatch.setenv("HERMES_RUBRIC_GEMINI_MODEL", model_override)
+    monkeypatch.setattr(backends, "_gemini_last_call_t", [0.0])
+
+    with patch("urllib.request.urlopen") as urlopen:
+        urlopen.return_value.__enter__.return_value.read.return_value = (
+            b'{"choices":[{"message":{"content":" result "}}]}'
+        )
+        assert backends.call("rubric prompt", backend="google-gemini", max_tokens=64) == "result"
+
+    req = urlopen.call_args.args[0]
+    assert req.full_url == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert req.get_header("Authorization") == "Bearer test-key"
+    assert json.loads(req.data) == {
+        "model": model,
+        "messages": [{"role": "user", "content": "rubric prompt"}],
+        "max_tokens": 64,
+        **sampling,
+    }
+    assert backends.gemini_model() == model
+
+
+@pytest.mark.parametrize(
     "model_override, expected_model, expected_options",
     [
         (

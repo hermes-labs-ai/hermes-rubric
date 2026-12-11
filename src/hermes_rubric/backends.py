@@ -51,7 +51,7 @@ Backend = BackendName
 _DASHSCOPE_DEFAULT_MODEL = "qwen-plus"
 _DASHSCOPE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
 
-_GEMINI_DEFAULT_MODEL = "gemini-2.0-flash"
+_GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
 _GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 # Free-tier rate-limit throttle: ~15 RPM means >=4s between calls. Add slack.
 _GEMINI_MIN_INTERVAL_S = 4.5
@@ -59,8 +59,6 @@ _gemini_last_call_t: list[float] = [0.0]
 
 _OPENAI_DEFAULT_MODEL = "gpt-6-luna"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-
-_GOOGLE_GENAI_DEFAULT_MODEL = "gemini-2.0-flash"
 
 _OLLAMA_DEFAULT_MODEL = "qwen3.5:14b"
 # Prefer non-reasoning models for structured JSON output. qwen3.5 reasoning
@@ -303,7 +301,7 @@ def _call_gemini(prompt: str, max_tokens: int) -> str:
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set")
-    model = os.environ.get("HERMES_RUBRIC_GEMINI_MODEL", _GEMINI_DEFAULT_MODEL)
+    model = gemini_model()
 
     now = time.monotonic()
     elapsed = now - _gemini_last_call_t[0]
@@ -314,7 +312,7 @@ def _call_gemini(prompt: str, max_tokens: int) -> str:
     payload = json.dumps({
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0,
+        **_gemini_sampling_options(model),
         "max_tokens": max_tokens,
     }).encode()
     req = urllib.request.Request(
@@ -350,6 +348,16 @@ def _call_gemini(prompt: str, max_tokens: int) -> str:
 
 def gemini_model() -> str:
     return os.environ.get("HERMES_RUBRIC_GEMINI_MODEL", _GEMINI_DEFAULT_MODEL)
+
+
+def _gemini_sampling_options(model: str) -> dict[str, int]:
+    # Google deprecated temperature starting with 3.5 Flash-Lite and 3.6 Flash.
+    # Keep the previous setting for explicit pins to older Gemini generations.
+    if model.removeprefix("models/").startswith(
+        ("gemini-2.", "gemini-3.1-", "gemini-3-flash", "gemini-3-pro")
+    ):
+        return {"temperature": 0}
+    return {}
 
 
 def _openai_chat_options(model: str, max_tokens: int) -> dict[str, int | str]:
@@ -433,7 +441,7 @@ def _call_ollama(prompt: str, max_tokens: int) -> str:
 
 # ---------------------------------------------------------------------------
 # SDK-based backends (lazy import — `import hermes_rubric.backends` must NOT
-# transitively import openai or google.generativeai).
+# transitively import openai or google.genai).
 # ---------------------------------------------------------------------------
 
 
@@ -471,47 +479,34 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
 
 
 def google_genai_model() -> str:
-    return os.environ.get("HERMES_RUBRIC_GOOGLE_GENAI_MODEL", _GOOGLE_GENAI_DEFAULT_MODEL)
+    return os.environ.get("HERMES_RUBRIC_GOOGLE_GENAI_MODEL", _GEMINI_DEFAULT_MODEL)
 
 
 def _call_google_genai(prompt: str, max_tokens: int) -> str:
-    """Invoke Google Gemini via the `google-generativeai` SDK.
-
-    Lazy-imported. Distinct from the existing `google-gemini` backend
-    (which uses the OpenAI-compatible HTTP endpoint) — this one exercises
-    the SDK code path so users with `pip install google-generativeai`
-    can plug in directly.
-    """
+    """Invoke the Gemini Developer API via the optional Google GenAI SDK."""
     try:
-        import google.generativeai as genai  # type: ignore[import-not-found]
+        import google.genai as genai
     except ModuleNotFoundError as e:
         raise RuntimeError(
-            "google-generativeai SDK not installed; run "
+            "google-genai SDK not installed; run "
             "`pip install hermes-rubric[google]` or "
-            "`pip install google-generativeai`."
+            "`pip install google-genai`."
         ) from e
 
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set")
-    genai.configure(api_key=api_key)
-    model_name = google_genai_model()
-    model = genai.GenerativeModel(model_name)
-    resp = model.generate_content(
-        prompt,
-        generation_config={
-            "temperature": 0,
-            "max_output_tokens": max_tokens,
-        },
-    )
-    text = getattr(resp, "text", None)
-    if text is None:
-        # Fallback for response shapes without `.text` accessor.
-        candidates = getattr(resp, "candidates", []) or []
-        if candidates:
-            parts = getattr(candidates[0].content, "parts", []) or []
-            text = "".join(getattr(p, "text", "") for p in parts)
-    return (text or "").strip()
+    model = google_genai_model()
+    with genai.Client(api_key=api_key, vertexai=False) as client:
+        response = client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config={
+                "max_output_tokens": max_tokens,
+                **_gemini_sampling_options(model),
+            },
+        )
+    return (response.text or "").strip()
 
 
 # ---------------------------------------------------------------------------
@@ -633,7 +628,7 @@ class _GoogleGenAIBackend:
         if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
             return False
         try:
-            import google.generativeai  # noqa: F401
+            import google.genai  # noqa: F401
             return True
         except ModuleNotFoundError:
             return False

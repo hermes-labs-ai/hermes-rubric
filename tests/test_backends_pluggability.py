@@ -121,28 +121,28 @@ def test_importing_backends_does_not_import_openai_sdk():
 
 def test_importing_backends_does_not_import_google_genai():
     for mod in list(sys.modules):
-        if mod == "google.generativeai" or mod.startswith("google.generativeai."):
+        if mod == "google.genai" or mod.startswith("google.genai."):
             del sys.modules[mod]
     if "hermes_rubric.backends" in sys.modules:
         del sys.modules["hermes_rubric.backends"]
     importlib.import_module("hermes_rubric.backends")
-    assert "google.generativeai" not in sys.modules, (
-        "backends import leaked google.generativeai SDK"
+    assert "google.genai" not in sys.modules, (
+        "backends import leaked google.genai SDK"
     )
 
 
 def test_importing_top_level_package_does_not_import_sdks():
     """`import hermes_rubric` must also not transitively import either SDK."""
     for mod in list(sys.modules):
-        if mod in ("openai", "google.generativeai") or \
-           mod.startswith("openai.") or mod.startswith("google.generativeai."):
+        if mod in ("openai", "google.genai") or \
+           mod.startswith("openai.") or mod.startswith("google.genai."):
             del sys.modules[mod]
     for mod in list(sys.modules):
         if mod == "hermes_rubric" or mod.startswith("hermes_rubric."):
             del sys.modules[mod]
     importlib.import_module("hermes_rubric")
     assert "openai" not in sys.modules
-    assert "google.generativeai" not in sys.modules
+    assert "google.genai" not in sys.modules
 
 
 # ---------------------------------------------------------------------------
@@ -239,45 +239,46 @@ def test_openai_sdk_backend_missing_key(monkeypatch):
         backends.call("hi", backend="openai-sdk")
 
 
-def test_google_genai_backend_invokes_sdk(monkeypatch):
-    """google-genai backend uses GenerativeModel.generate_content."""
+@pytest.mark.parametrize(
+    ("model_override", "model", "sampling"),
+    [
+        (None, "gemini-3.5-flash-lite", {}),
+        ("models/gemini-2.5-flash-lite", "models/gemini-2.5-flash-lite", {"temperature": 0}),
+    ],
+)
+def test_google_genai_backend_invokes_sdk(monkeypatch, model_override, model, sampling):
     from hermes_rubric import backends
 
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    captured = {}
-
-    class FakeResp:
-        text = "gemini-sdk-response"
-
-    class FakeModel:
-        def __init__(self, name): captured["model_name"] = name
-        def generate_content(self, prompt, generation_config=None):
-            captured["prompt"] = prompt
-            captured["generation_config"] = generation_config
-            return FakeResp()
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    monkeypatch.delenv("HERMES_RUBRIC_GOOGLE_GENAI_MODEL", raising=False)
+    if model_override is not None:
+        monkeypatch.setenv("HERMES_RUBRIC_GOOGLE_GENAI_MODEL", model_override)
 
     fake_genai = MagicMock()
-    def _configure(api_key=None): captured["api_key"] = api_key
-    fake_genai.configure = _configure
-    fake_genai.GenerativeModel = FakeModel
+    client_context = fake_genai.Client.return_value
+    generate_content = client_context.__enter__.return_value.models.generate_content
+    generate_content.return_value.text = " gemini-sdk-response "
     fake_google = MagicMock()
-    fake_google.generativeai = fake_genai
+    fake_google.genai = fake_genai
     monkeypatch.setitem(sys.modules, "google", fake_google)
-    monkeypatch.setitem(sys.modules, "google.generativeai", fake_genai)
+    monkeypatch.setitem(sys.modules, "google.genai", fake_genai)
 
-    out = backends.call("hi gemini", backend="google-genai")
+    out = backends.call("hi gemini", backend="google-genai", max_tokens=64)
     assert out == "gemini-sdk-response"
-    assert captured["api_key"] == "test-key"
-    assert captured["prompt"] == "hi gemini"
-    assert captured["generation_config"]["temperature"] == 0
-    assert captured["model_name"] == backends.google_genai_model()
+    fake_genai.Client.assert_called_once_with(api_key="test-key", vertexai=False)
+    generate_content.assert_called_once_with(
+        model=model, contents="hi gemini", config={"max_output_tokens": 64, **sampling},
+    )
+    client_context.__exit__.assert_called_once()
+    assert backends.google_genai_model() == model
 
 
 def test_google_genai_backend_missing_sdk(monkeypatch):
     from hermes_rubric import backends
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setitem(sys.modules, "google.generativeai", None)
-    with pytest.raises(RuntimeError, match="google-generativeai SDK not installed"):
+    monkeypatch.setitem(sys.modules, "google.genai", None)
+    with pytest.raises(RuntimeError, match="google-genai SDK not installed"):
         backends.call("hi", backend="google-genai")
 
 
@@ -384,7 +385,7 @@ def _has_openai_sdk() -> bool:
 
 def _has_google_genai() -> bool:
     try:
-        import google.generativeai  # noqa: F401
+        import google.genai  # noqa: F401
         return True
     except ModuleNotFoundError:
         return False
@@ -402,9 +403,9 @@ def test_openai_sdk_live():  # pragma: no cover
 
 @pytest.mark.skipif(
     not _has_google_genai() or not __import__("os").environ.get("HERMES_RUBRIC_GEMINI_LIVE"),
-    reason="google-generativeai SDK + HERMES_RUBRIC_GEMINI_LIVE=1 required",
+    reason="google-genai SDK + HERMES_RUBRIC_GEMINI_LIVE=1 required",
 )
 def test_google_genai_live():  # pragma: no cover
     from hermes_rubric import backends
-    out = backends.call("ping", backend="google-genai", max_tokens=8)
+    out = backends.call("Reply with the word pong.", backend="google-genai", max_tokens=128)
     assert isinstance(out, str) and out
