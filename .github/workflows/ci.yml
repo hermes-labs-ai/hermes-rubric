@@ -114,3 +114,68 @@ jobs:
           profile: batch_runs_manifest
           config: .github/csv-quality-gate-manifest.toml
           summary: true
+
+  assessment-gate:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - fixture: complete
+            outcome: success
+            report-count: failures
+            expected-count: 0
+          - fixture: below
+            outcome: failure
+            report-count: failures
+            expected-count: 1
+          - fixture: partial
+            outcome: failure
+            report-count: skipped
+            expected-count: 1
+          - fixture: unavailable
+            outcome: failure
+            report-count: errors
+            expected-count: 1
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10"
+
+      - name: Copy the secondary input to a path with spaces
+        run: cp examples/junit/fixtures/complete.json "${RUNNER_TEMP}/complete assessment.json"
+
+      - name: Run the assessment gate
+        id: gate
+        uses: ./.github/actions/assessment-gate
+        continue-on-error: true
+        with:
+          minimum-score: "8"
+          report-path: ${{ runner.temp }}/rubric gate.xml
+          cases: |
+            primary=examples/junit/fixtures/${{ matrix.fixture }}.json
+            secondary=${{ runner.temp }}/complete assessment.json
+
+      - name: Check the step outcome and the JUnit report
+        env:
+          ACTUAL_OUTCOME: ${{ steps.gate.outcome }}
+          EXPECTED_OUTCOME: ${{ matrix.outcome }}
+          COUNT_NAME: ${{ matrix.report-count }}
+          EXPECTED_COUNT: ${{ matrix.expected-count }}
+        run: |
+          test "$ACTUAL_OUTCOME" = "$EXPECTED_OUTCOME"
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "rubric gate.xml")
+          assert report.getroot().attrib["tests"] == "2"
+          for count in ("failures", "errors", "skipped"):
+              expected = os.environ["EXPECTED_COUNT"] if count == os.environ["COUNT_NAME"] else "0"
+              assert report.getroot().attrib[count] == expected
+          PY
