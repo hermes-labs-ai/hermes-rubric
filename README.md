@@ -21,8 +21,8 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 Hermes turns an artifact into cited evidence, dimension scores, honest coverage facts, and caller-controlled feedback. It measures and explains; your application decides what to do next.
 
-Start with the [offline Markdown report walkthrough](docs/quickstart.md#create-a-markdown-report-offline)
-to generate and inspect synthetic assessments without a model or credentials.
+Start with the [offline Markdown report walkthrough](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.0/docs/quickstart.md#create-a-markdown-report-offline)
+to render and inspect saved synthetic assessments without a model or credentials.
 
 ## Install
 
@@ -113,9 +113,8 @@ print(payload["receipt"])
 
 The aggregate is a signal, not a verdict.
 
-To render a saved result for human review, install from a checkout of the
-current source with `python -m pip install .`. Rendering uses the saved
-assessment and runs without a backend:
+Use Hermes Rubric 1.3.0 or later to render a saved result for human review.
+Rendering uses the saved assessment and runs without a backend:
 
 ```bash
 hermes-rubric render assessment.json --out assessment.md
@@ -247,6 +246,7 @@ For evaluation or deployment engineering around a specific application, contact 
 - [Backends](docs/BACKENDS.md)
 - [CLI](docs/CLI.md)
 - [Benchmarks and evidence limits](docs/BENCHMARKS.md)
+- [v1.3.0 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.0)
 - [v1.2.3 release notes](RELEASE-NOTES-v1.2.3.md)
 - [v1.2.2 release notes](RELEASE-NOTES-v1.2.2.md)
 - [v1.2.1 release notes](RELEASE-NOTES-v1.2.1.md)

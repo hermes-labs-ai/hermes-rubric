@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.3.0] — 2026-12-11
+
+### Added
+
+- Render saved assessment JSON as a local Markdown report with
+  `hermes-rubric render`. The report includes coverage, cited scores,
+  hedged dimensions, and receipt details ([#59](https://github.com/hermes-labs-ai/hermes-rubric/pull/59)).
+- Try the renderer with the saved complete, low-score, and partial-coverage
+  controls in the [offline quickstart](docs/quickstart.md#create-a-markdown-report-offline).
+
+### Fixed
+
+- Reject oversized numeric scores as invalid report input
+  ([#84](https://github.com/hermes-labs-ai/hermes-rubric/pull/84)).
+- Validate stored hedge dimension IDs before using them in the report
+  ([#88](https://github.com/hermes-labs-ai/hermes-rubric/pull/88)).
+
 ## [copilot-plugin-v1] — 2026-10-20
 
 ### Agent plugin
