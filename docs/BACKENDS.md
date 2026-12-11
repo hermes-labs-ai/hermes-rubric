@@ -23,6 +23,22 @@ If `--backend` is not specified, hermes-rubric auto-detects in priority order:
 
 Force one with `--backend claude-cli` (or any other name from the matrix above).
 
+## OpenAI model selection
+
+The `openai` and `openai-sdk` backends default to `gpt-6-luna`. OpenAI lists it
+as the replacement for GPT-4o mini, which shuts down on January 14, 2027.
+Both backends use Chat Completions with `reasoning_effort: "none"`,
+`temperature: 0` and `max_completion_tokens` for GPT-6 Luna.
+See the [OpenAI deprecation schedule](https://developers.openai.com/api/docs/deprecations)
+and [deployment checklist](https://developers.openai.com/api/docs/guides/deployment-checklist).
+
+Set `HERMES_RUBRIC_OPENAI_MODEL` for the REST backend or
+`HERMES_RUBRIC_OPENAI_SDK_MODEL` for the SDK backend to pin a model. Existing
+overrides other than `gpt-6-luna` keep the legacy Chat Completions request
+settings. An override pointing to a retired model needs to be removed or
+updated. To keep scores comparable, record the evaluator model and check the
+replacement against representative cases before relying on existing thresholds.
+
 ## Independent review and native Codex
 
 Evaluator independence is a workflow property: the evaluator must not have

@@ -61,12 +61,31 @@ def test_call_ollama_backend():
     assert result == "ollama response"
 
 
-def test_call_openai_basic(monkeypatch):
-    """OpenAI backend posts JSON with model+temperature+seed and returns content."""
+@pytest.mark.parametrize(
+    "model_override, expected_model, expected_options",
+    [
+        (
+            None,
+            "gpt-6-luna",
+            {"temperature": 0, "reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "gpt-4o-mini",
+            "gpt-4o-mini",
+            {"temperature": 0, "seed": 42, "max_tokens": 400},
+        ),
+    ],
+)
+def test_call_openai_basic(monkeypatch, model_override, expected_model, expected_options):
+    """The REST backend sends the model's request options and returns content."""
     import json as _json
     from hermes_rubric import backends
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    if model_override is None:
+        monkeypatch.delenv("HERMES_RUBRIC_OPENAI_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("HERMES_RUBRIC_OPENAI_MODEL", model_override)
     captured = {}
 
     class _Resp:
@@ -84,13 +103,15 @@ def test_call_openai_basic(monkeypatch):
         return _Resp()
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
-    out = backends.call("ping", backend="openai")
+    out = backends.call("ping", backend="openai", max_tokens=400)
 
     assert out == '{"ok": true}'
     assert "openai.com" in captured["url"]
-    assert captured["body"]["temperature"] == 0
-    assert captured["body"]["seed"] == 42
-    assert captured["body"]["model"] == backends.openai_model()
+    assert captured["body"] == {
+        "model": expected_model,
+        "messages": [{"role": "user", "content": "ping"}],
+        **expected_options,
+    }
     assert captured["auth"].startswith("Bearer ")
 
 
@@ -108,7 +129,7 @@ def test_openai_model_default_and_override(monkeypatch):
     from hermes_rubric import backends
 
     monkeypatch.delenv("HERMES_RUBRIC_OPENAI_MODEL", raising=False)
-    assert backends.openai_model() == "gpt-4o-mini"
+    assert backends.openai_model() == "gpt-6-luna"
 
     monkeypatch.setenv("HERMES_RUBRIC_OPENAI_MODEL", "gpt-4o")
     assert backends.openai_model() == "gpt-4o"

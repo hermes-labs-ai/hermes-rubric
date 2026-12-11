@@ -532,7 +532,7 @@ def test_quickstart_cites_a_source_for_its_operational_numbers():
         "src/hermes_rubric/receipt.py",
         # the decoding settings behind the "scores are not pinned" statement
         "_call_ollama()",
-        "_call_openai()",
+        "BACKENDS.md#openai-model-selection",
     ):
         assert pointer in text, f"missing source pointer: {pointer}"
 
@@ -652,12 +652,6 @@ def test_score_stability_claim_cites_the_decoding_settings_it_rests_on():
         "sends none is stale"
     )
     assert "seed" not in ollama
-
-    openai = _body("_call_openai")
-    assert '"temperature": 0' in openai and '"seed": 42' in openai, (
-        "the quickstart contrasts _call_openai's pinned decoding with "
-        "_call_ollama's; that contrast must still hold"
-    )
 
 
 def test_exit_guidance_separates_success_from_failures_and_usage_errors():

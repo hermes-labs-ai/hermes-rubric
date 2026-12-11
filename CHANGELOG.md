@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Use GPT-6 Luna by default for the opt-in OpenAI REST and SDK backends ahead
+  of GPT-4o mini's retirement. See [OpenAI model selection](docs/BACKENDS.md#openai-model-selection)
+  for model overrides and guidance on comparing scores.
+
 ## [1.3.0] — 2026-12-11
 
 ### Added

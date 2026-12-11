@@ -180,11 +180,9 @@ What to assert in your own harness — these hold for any backend:
   `stage_1_rubric_hash_sha256`.
 
 Do not assert a particular aggregate or per-dimension score. A score is model
-output measured against the rubric, not a truth claim about the target, and
-nothing pins it for you: backends do not share decoding settings —
-`_call_openai()` sends `temperature: 0` and `seed: 42` while `_call_ollama()`
-sends neither, both in `src/hermes_rubric/backends.py` — so a score is not a
-stable value to assert against.
+output measured against the rubric. Backends use their own decoding settings.
+See [OpenAI model selection](BACKENDS.md#openai-model-selection) for the
+request settings used by those backends.
 
 ## Assess in memory
 
