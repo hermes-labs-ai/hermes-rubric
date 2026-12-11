@@ -23,6 +23,24 @@ If `--backend` is not specified, hermes-rubric auto-detects in priority order:
 
 Force one with `--backend claude-cli` (or any other name from the matrix above).
 
+## Gemini backend defaults
+
+Both Gemini backends default to `gemini-3.5-flash-lite`. Google shut down
+`gemini-2.0-flash` and documents Flash-Lite for document extraction and
+structured JSON. [Gemini deprecations](https://ai.google.dev/gemini-api/docs/deprecations)
+· [Flash-Lite migration guide](https://ai.google.dev/gemini-api/docs/whats-new-gemini-3.6#migrate-to-gemini-3-5-flash-lite)
+
+Set `HERMES_RUBRIC_GEMINI_MODEL` for `google-gemini` or
+`HERMES_RUBRIC_GOOGLE_GENAI_MODEL` for `google-genai` to select a different
+model. Flash-Lite uses its provider-default sampling and minimal thinking.
+When comparing assessments across runs, check the recorded model and backend.
+[Gemini thinking levels](https://ai.google.dev/gemini-api/docs/thinking#thinking-levels)
+
+For the SDK backend, install or upgrade the Google extra with
+`pip install --upgrade 'hermes-rubric[google]'`. It now installs the
+maintained `google-genai` SDK.
+[Google SDK migration guide](https://ai.google.dev/gemini-api/docs/migrate)
+
 ## Independent review and native Codex
 
 Evaluator independence is a workflow property: the evaluator must not have

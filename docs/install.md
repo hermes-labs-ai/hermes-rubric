@@ -40,7 +40,7 @@ The local backend chooses from its configured fallback list. Pin a backend/model
 | Extra | Installs | Use |
 |---|---|---|
 | `openai` | `openai` | `openai-sdk` grading backend |
-| `google` | `google-generativeai` | `google-genai` grading backend |
+| `google` | `google-genai` | `google-genai` grading backend |
 | `inspect` | `inspect-ai` | Inspect AI scorer (`hermes_rubric.integrations.inspect_ai`) |
 | `openai-agents` | `openai-agents` | OpenAI Agents SDK run assessor (`hermes_rubric.integrations.openai_agents`) |
 

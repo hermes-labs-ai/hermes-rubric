@@ -29,7 +29,7 @@ classifiers = [
 dev = ["pytest>=7", "ruff>=0.6"]
 # SDK-based backends are optional; users install the provider they want.
 openai = ["openai>=1.50"]
-google = ["google-generativeai>=0.8"]
+google = ["google-genai>=1.66"]
 inspect = ["inspect-ai>=0.3.245"]
 # Source: https://openai.github.io/openai-agents-python/ (SDK compatibility; >=0.22)
 openai-agents = ["openai-agents>=0.22"]
