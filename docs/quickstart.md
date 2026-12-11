@@ -20,7 +20,7 @@ Run from the root of a checkout of this repository.
   printf 'Reports will be saved in %s\n' "$report_dir"
   python3 -m venv "$report_dir/.venv"
   . "$report_dir/.venv/bin/activate"
-  python -m pip install hermes-rubric==1.3.0
+  python -m pip install hermes-rubric==1.3.1
   for control in complete below partial; do
     hermes-rubric render "examples/junit/fixtures/$control.json" --out "$report_dir/$control.md"
   done
@@ -49,12 +49,12 @@ below to score a new target with a model backend.
 ## Install
 
 ```bash
-pip install hermes-rubric==1.3.0
+pip install hermes-rubric==1.3.1
 hermes-rubric --version
 ```
 
 The pin is the release this page was verified against; drop it to take the
-latest. `--version` prints `hermes-rubric 1.3.0` — the string is built from
+latest. `--version` prints `hermes-rubric 1.3.1` — the string is built from
 `__version__` in `src/hermes_rubric/__init__.py` — and proves the install. It
 does not exercise an assessment. The scoring recipe below uses a backend call.
 
