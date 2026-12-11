@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Translate Hermes Rubric 1.2.3 assessment JSON to a JUnit policy report."""
+"""Translate supported Hermes Rubric assessment JSON to a JUnit policy report."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from xml.etree import ElementTree as ET
 
 CASE_ID = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 ARTIFACT_LIMIT = 4 * 1024 * 1024
+SUPPORTED_TOOL_VERSIONS = ("hermes-rubric 1.2.3", "hermes-rubric 1.3.0")
 SOURCE_CLASSES = ("code", "test", "config", "readme", "doc", "other")
 
 
@@ -119,7 +120,7 @@ def validate(result):
     require(result["max_possible"] == 10, "Unsupported aggregate scale")
     receipt = result["receipt"]
     require(receipt["receipt_version"] == "1.1", "Unsupported receipt schema")
-    require(receipt["tool_version"] == "hermes-rubric 1.2.3", "Unsupported tool version")
+    require(receipt["tool_version"] in SUPPORTED_TOOL_VERSIONS, "Unsupported tool version")
     pipeline = receipt["pipeline"]
     require(pipeline["result_schema_version"] == "1.0", "Result schema mismatch")
 
