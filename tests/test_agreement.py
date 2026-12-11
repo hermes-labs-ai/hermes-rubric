@@ -81,12 +81,13 @@ def test_partially_agreeing_runs_kappa_in_open_unit_interval():
 
 
 @pytest.mark.parametrize("run_number", [1, 2])
-@pytest.mark.parametrize("duplicate_scores", [(2, 8), (8, 2)])
-def test_duplicate_scored_names_raise(run_number, duplicate_scores):
+@pytest.mark.parametrize("reverse_duplicates", [False, True])
+def test_duplicate_scored_names_raise(run_number, reverse_duplicates):
     runs = [_run({"Evidence": 8, "Clarity": 6}), _run({"Evidence": 8, "Clarity": 6})]
     entries = runs[run_number - 1]["per_dim_scores"]
-    entries[0]["score"] = duplicate_scores[0]
-    entries.append({"dim_id": "other_id", "name": "Evidence", "score": duplicate_scores[1]})
+    entries.append({"dim_id": "other_id", "name": "Evidence", "score": 2})
+    if reverse_duplicates:
+        entries[0], entries[-1] = entries[-1], entries[0]
 
     with pytest.raises(ValueError, match=rf"Duplicate scored dimension name 'Evidence' in run{run_number}"):
         cohens_kappa(*runs)
