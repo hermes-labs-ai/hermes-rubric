@@ -257,7 +257,7 @@ For evaluation or deployment engineering around a specific application, contact 
 ## Integration examples
 
 - [Grade support handoffs in Promptfoo](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/promptfoo/)
-- [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/junit/)
+- [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
 - [Collect assessment evidence from selected OpenTelemetry spans](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/opentelemetry/)
 - [Verify assessment receipts between GitLab jobs](https://github.com/hermes-labs-ai/hermes-rubric/tree/9ddf7afa5fb2b706c42ffb21c2558d7e2856a8ed/examples/gitlab/)
 - [Review saved Harbor benchmark trials](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/harbor/)
