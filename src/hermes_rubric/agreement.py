@@ -39,7 +39,7 @@ def _bin_score(score: float | int) -> int:
     return v
 
 
-def _scores_by_name(run: dict[str, Any]) -> dict[str, int]:
+def _scores_by_name(run: dict[str, Any], label: str) -> dict[str, int]:
     """Extract {dim_name: binned_score} from a hermes-rubric run dict."""
     out: dict[str, int] = {}
     for entry in run.get("per_dim_scores", []):
@@ -50,6 +50,8 @@ def _scores_by_name(run: dict[str, Any]) -> dict[str, int]:
             continue
         if "score" not in entry:
             continue
+        if name in out:
+            raise ValueError(f"Duplicate scored dimension name {name!r} in {label}.")
         out[name] = _bin_score(entry["score"])
     return out
 
@@ -99,6 +101,8 @@ def cohens_kappa(
 ) -> dict[str, Any]:
     """Compute Cohen's kappa between two hermes-rubric runs.
 
+    Raises ``ValueError`` if either run repeats a scored dimension name.
+
     Returns a dict with:
       - ``per_dimension``: list of {dim_name, score_run1, score_run2} for
         each matched dimension (kappa is a corpus-level metric, but we
@@ -109,8 +113,8 @@ def cohens_kappa(
         run but not the other. A non-empty list emits a stderr warning.
       - ``categories``: 11 (0..10 integer bins).
     """
-    s1 = _scores_by_name(run1)
-    s2 = _scores_by_name(run2)
+    s1 = _scores_by_name(run1, "run1")
+    s2 = _scores_by_name(run2, "run2")
 
     matched = sorted(set(s1.keys()) & set(s2.keys()))
     only1 = sorted(set(s1.keys()) - set(s2.keys()))

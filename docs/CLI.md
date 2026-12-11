@@ -60,7 +60,9 @@ render saved synthetic assessments.
 
 ### `kappa`
 
-Computes Cohen's κ between two completed runs.
+Computes Cohen's κ between two completed runs by matching scored dimensions
+by display name. If either run contains multiple scored dimensions with the
+same name, the command reports the ambiguous name and exits with an error.
 
 ```
 hermes-rubric kappa --run1 <result_a.json> --run2 <result_b.json>
