@@ -66,6 +66,14 @@ jobs:
           python -m venv "$tmp/wheel-venv"
           "$tmp/wheel-venv/bin/python" -m pip install dist/*.whl
           "$tmp/wheel-venv/bin/hermes-rubric" --help
+          "$tmp/wheel-venv/bin/python" -I examples/junit/make_fixtures.py "${RUNNER_TEMP}/wheel-assessments"
+
+      - name: Gate a native assessment from the built wheel
+        uses: ./.github/actions/assessment-gate
+        with:
+          minimum-score: "9"
+          report-path: ${{ runner.temp }}/wheel-assessment.xml
+          cases: wheel=${{ runner.temp }}/wheel-assessments/complete.json
 
       - name: Test the exact source distribution
         shell: bash
