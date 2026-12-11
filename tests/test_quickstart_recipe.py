@@ -621,7 +621,7 @@ def test_doc_does_not_assert_unmeasured_run_to_run_score_variance():
 def test_score_stability_claim_cites_the_decoding_settings_it_rests_on():
     """What replaces it must be code-checkable, and the code must still match.
 
-    The doc says the recipe pins no decoding parameters. That is a statement
+    The doc says the recipe uses the default sampling options. That is a statement
     about `_call_ollama()`, so it fails here the moment that function starts
     sending a temperature or a seed — rather than quietly becoming false in
     published documentation.
@@ -629,9 +629,10 @@ def test_score_stability_claim_cites_the_decoding_settings_it_rests_on():
     text = " ".join(_doc_text().split())
     assert "It does not make the scores deterministic." in text
     assert (
-        "`_call_ollama()` in `src/hermes_rubric/backends.py` sends only "
-        "`num_predict`, no `temperature` and no `seed`" in text
+        "`_call_ollama()` in `src/hermes_rubric/backends.py` sends "
+        "`num_predict` and sets `think: false` for Qwen 3.5." in text
     )
+    assert "the request omits `temperature` and `seed`." in text
     # The guidance the finding asked us to keep.
     assert "Do not assert a particular aggregate or per-dimension score." in text
 
@@ -647,6 +648,7 @@ def test_score_stability_claim_cites_the_decoding_settings_it_rests_on():
 
     ollama = _body("_call_ollama")
     assert "num_predict" in ollama
+    assert 'payload["think"] = False' in ollama
     assert "temperature" not in ollama, (
         "_call_ollama now sets a temperature; the quickstart claim that it "
         "sends none is stale"

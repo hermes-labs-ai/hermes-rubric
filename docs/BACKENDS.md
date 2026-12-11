@@ -7,7 +7,7 @@ Seven built-in backends are available. Automatic selection checks only Claude Co
 | Backend | Requires | Notes |
 |---|---|---|
 | `claude-cli` | Claude Code installed (`claude --print`) | First automatic candidate. |
-| `ollama-local` | Ollama running locally (default `qwen3.5:14b`) | Zero cost, offline. Fallback chain: `gemma3:12b` → `gemma3:4b` → `mistral:7b` → `qwen3.5:9b` → `qwen3.5:4b`. |
+| `ollama-local` | Ollama running locally (default `qwen3.5:9b`) | Zero cost, offline. Fallback chain: `gemma3:12b` → `gemma3:4b` → `mistral:7b` → `qwen3.5:4b`. |
 | `dashscope-qwen` | `DASHSCOPE_API_KEY` | Alibaba Cloud Qwen. |
 | `google-gemini` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | REST. |
 | `openai` | `OPENAI_API_KEY` | REST, no SDK dep. |
@@ -22,6 +22,10 @@ If `--backend` is not specified, hermes-rubric auto-detects in priority order:
 2. `ollama-local` when `http://localhost:11434/api/tags` is reachable
 
 Force one with `--backend claude-cli` (or any other name from the matrix above).
+
+Ollama requests set `think: false` for Qwen 3.5 models to leave the output
+budget available for assessment JSON. [Ollama generate API](https://docs.ollama.com/api/generate)
+· [Qwen 3.5 tags](https://ollama.com/library/qwen3.5)
 
 ## OpenAI model selection
 

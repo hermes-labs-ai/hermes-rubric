@@ -69,7 +69,7 @@ somewhere you did not intend, or spend money.
 
 | Backend | Prerequisite | Where the target goes |
 |---|---|---|
-| `ollama-local` | `ollama serve` running on `localhost:11434` with one of `qwen3.5:14b`, `gemma3:12b`, `gemma3:4b`, `mistral:7b`, `qwen3.5:9b`, `qwen3.5:4b` pulled — port and model list from `_OLLAMA_DEFAULT_MODEL` / `_OLLAMA_FALLBACK_MODELS` and `_ollama_model()` in `src/hermes_rubric/backends.py` | stays on your machine |
+| `ollama-local` | `ollama serve` running on `localhost:11434` with one of `qwen3.5:9b`, `gemma3:12b`, `gemma3:4b`, `mistral:7b`, `qwen3.5:4b` pulled — port and model list from `_OLLAMA_DEFAULT_MODEL` / `_OLLAMA_FALLBACK_MODELS` and `_ollama_model()` in `src/hermes_rubric/backends.py` | stays on your machine |
 | `claude-cli` | `claude` on `PATH` and already signed in | Anthropic |
 | `openai-sdk` | `pip install "hermes-rubric[openai]"` and `OPENAI_API_KEY` set | OpenAI |
 
@@ -119,10 +119,12 @@ synthesizing one — its nine dimensions are defined in
 `src/hermes_rubric/classes/social-post.yaml` — so Stage 1 is skipped and the
 dimension set and `stage_1_rubric_hash_sha256` are identical across runs. That
 makes *rubric selection* deterministic. It does not make the scores
-deterministic. They are model output, and this recipe pins no decoding
-parameters: `_call_ollama()` in `src/hermes_rubric/backends.py` sends only
-`num_predict`, no `temperature` and no `seed`, so sampling follows whatever your
-Ollama server defaults to. Nothing on this page measures how far repeated runs
+deterministic. `_call_ollama()` in `src/hermes_rubric/backends.py` sends
+`num_predict` and sets `think: false` for Qwen 3.5. Sampling follows the Ollama
+server defaults because the request omits `temperature` and `seed`.
+[Ollama generate API](https://docs.ollama.com/api/generate)
+
+Nothing on this page measures how far repeated runs
 move, so treat repeated scores as unpinned: this page does not show them to be
 identical, and does not show them to differ. The `reproducibility_note` emitted
 by `src/hermes_rubric/receipt.py` does not settle it either: it records the inputs,

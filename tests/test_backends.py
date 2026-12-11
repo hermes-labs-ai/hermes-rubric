@@ -62,6 +62,36 @@ def test_call_ollama_backend():
 
 
 @pytest.mark.parametrize(
+    ("installed", "selected", "thinking"),
+    [
+        (["gemma3:12b", "qwen3.5:9b"], "qwen3.5:9b", {"think": False}),
+        (["qwen3.5:4b"], "qwen3.5:4b", {"think": False}),
+        (["qwen3.5:4b", "gemma3:4b"], "gemma3:4b", {}),
+    ],
+)
+def test_call_ollama_uses_installed_model_options(installed, selected, thinking):
+    import io
+    import json
+    from hermes_rubric import backends
+
+    tags = io.BytesIO(json.dumps({"models": [{"name": name} for name in installed]}).encode())
+    response = io.BytesIO(b'{"response":" result "}')
+    with patch("urllib.request.urlopen", side_effect=[tags, response]) as urlopen:
+        assert backends.call("rubric prompt", backend="ollama-local", max_tokens=64) == "result"
+
+    assert urlopen.call_args_list[0].args[0] == "http://localhost:11434/api/tags"
+    request = urlopen.call_args_list[1].args[0]
+    assert request.full_url == "http://localhost:11434/api/generate"
+    assert json.loads(request.data) == {
+        "model": selected,
+        "prompt": "rubric prompt",
+        "stream": False,
+        "options": {"num_predict": 64},
+        **thinking,
+    }
+
+
+@pytest.mark.parametrize(
     ("model_override", "model", "sampling"),
     [
         (None, "gemini-3.5-flash-lite", {}),

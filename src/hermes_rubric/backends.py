@@ -60,10 +60,8 @@ _gemini_last_call_t: list[float] = [0.0]
 _OPENAI_DEFAULT_MODEL = "gpt-6-luna"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 
-_OLLAMA_DEFAULT_MODEL = "qwen3.5:14b"
-# Prefer non-reasoning models for structured JSON output. qwen3.5 reasoning
-# models emit into `thinking` and often wrap the requested JSON in prose.
-_OLLAMA_FALLBACK_MODELS = ["gemma3:12b", "gemma3:4b", "mistral:7b", "qwen3.5:9b", "qwen3.5:4b"]
+_OLLAMA_DEFAULT_MODEL = "qwen3.5:9b"
+_OLLAMA_FALLBACK_MODELS = ["gemma3:12b", "gemma3:4b", "mistral:7b", "qwen3.5:4b"]
 
 
 # ---------------------------------------------------------------------------
@@ -418,15 +416,18 @@ def openai_model() -> str:
 
 def _call_ollama(prompt: str, max_tokens: int) -> str:
     model = _ollama_model()
-    payload = json.dumps({
+    payload = {
         "model": model,
         "prompt": prompt,
         "stream": False,
         "options": {"num_predict": max_tokens},
-    }).encode()
+    }
+    if model.startswith("qwen3.5:"):
+        # Keep the output budget available for the assessment JSON.
+        payload["think"] = False
     req = urllib.request.Request(
         "http://localhost:11434/api/generate",
-        data=payload,
+        data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
