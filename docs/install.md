@@ -3,7 +3,7 @@
 ## Requirements
 
 - Python 3.10+
-- One of: Claude Code installed (`claude` CLI) OR Ollama running locally with a capable model pulled
+- To score a new assessment locally: authenticated Claude Code (`claude` CLI) or Ollama with a capable model
 
 ## Install from PyPI
 
@@ -15,7 +15,7 @@ pip install hermes-rubric
 
 ```bash
 hermes-rubric --version
-# hermes-rubric 1.2.3
+# hermes-rubric 1.3.0
 ```
 
 ## Backends

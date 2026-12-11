@@ -5,38 +5,32 @@
 Open the [sample Markdown report](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/examples/partial.md)
 to see why the example policy holds a high-scoring result with partial coverage.
 
-Generate synthetic assessment JSON with the released assessment API and render
-it with the CLI from this checkout. The
+Render the saved synthetic assessments from this repository. The
 [fixture generator](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/make_fixtures.py)
-uses a frozen rubric and scripted backend responses. The assessment and
-rendering run locally without a model, API key, or network connection after
+created them with a frozen rubric and scripted backend responses. The released
+CLI renders them locally without a model, API key, or network connection after
 installation.
 
-Run from the root of a checkout of this repository. The first install pins the
-[fixture generator's release](https://pypi.org/project/hermes-rubric/1.2.3/).
-The second installs the renderer from the checkout, which has `render` ahead
-of the published release.
+Run from the root of a checkout of this repository.
 
 ```bash
 (
   set -e
   report_dir="$(mktemp -d "${TMPDIR:-/tmp}/hermes-rubric-report.XXXXXXXX")"
-  printf 'Reports and source JSON will be saved in %s\n' "$report_dir"
+  printf 'Reports will be saved in %s\n' "$report_dir"
   python3 -m venv "$report_dir/.venv"
   . "$report_dir/.venv/bin/activate"
-  python -m pip install hermes-rubric==1.2.3
-  python examples/junit/make_fixtures.py "$report_dir/json"
-  python -m pip install .
+  python -m pip install hermes-rubric==1.3.0
   for control in complete below partial; do
-    hermes-rubric render "$report_dir/json/$control.json" --out "$report_dir/$control.md"
+    hermes-rubric render "examples/junit/fixtures/$control.json" --out "$report_dir/$control.md"
   done
 )
 ```
 
 Open the three Markdown files in the printed directory. Start with **Coverage**,
 then check the pickup confirmation quote and its location under **Scores**.
-The **Receipt** preserves the original backend and rubric hash. The JSON
-files remain available for automation.
+The **Receipt** preserves the original backend and rubric hash. The input JSON
+files remain available in `examples/junit/fixtures/` for automation.
 
 Apply the [example policy](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit)
 of complete coverage, citations for every dimension, and a minimum score of
@@ -49,18 +43,18 @@ report.
 | `below.md` | [5.0/10.0, complete](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/fixtures/below.json) | Fail for low score |
 | `partial.md` | [9.0/10.0, partial](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/fixtures/partial.json) | Hold for wider inspection |
 
-These scripted controls exercise the assessment and report format. Continue
+These saved controls exercise the report format. Continue
 below to score a new target with a model backend.
 
 ## Install
 
 ```bash
-pip install hermes-rubric==1.2.3
+pip install hermes-rubric==1.3.0
 hermes-rubric --version
 ```
 
 The pin is the release this page was verified against; drop it to take the
-latest. `--version` prints `hermes-rubric 1.2.3` — the string is built from
+latest. `--version` prints `hermes-rubric 1.3.0` — the string is built from
 `__version__` in `src/hermes_rubric/__init__.py` — and proves the install. It
 does not exercise an assessment. The scoring recipe below uses a backend call.
 
