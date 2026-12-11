@@ -11,6 +11,31 @@
 
 An error takes precedence when a batch contains several outcomes. Assessment inputs must be regular files. The exporter replaces the destination atomically after it writes the complete report. Have the CI job propagate the exporter exit code and upload the JUnit report even when the job fails. The JUnit reader displays the report. The exporter’s exit code controls the job decision. [GitLab unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/)
 
+## Use the GitHub Action
+
+The composite action runs the same exporter on saved assessments. It needs Python
+3.10 or later on the runner and has no package or model dependencies. The policy
+minimum stays explicit. This step uses a path in a checkout of this repository.
+
+```yaml
+- name: Gate saved assessments
+  uses: ./.github/actions/assessment-gate
+  with:
+    minimum-score: "8"
+    report-path: ${{ runner.temp }}/rubric-junit.xml
+    cases: |
+      release=artifacts/release-assessment.json
+      fallback=artifacts/fallback-assessment.json
+```
+
+In another repository, point `uses` to
+`hermes-labs-ai/hermes-rubric/.github/actions/assessment-gate` at a reviewed full
+commit SHA. Keep the assessment-producing steps in your own workflow and resolve
+case paths from the checked-out workspace. Use a fresh report path so a failed
+invocation cannot leave you with a report from an earlier run. Configure any
+report upload to run even when the gate fails, and keep the native assessments
+in the restricted artifact location described above.
+
 ## Replay
 
 Run from this directory and use a writable scratch destination for the report.
