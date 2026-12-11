@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Restore both opt-in Gemini backends with Gemini 3.5 Flash-Lite after Google
+  retired their previous default. The `google` extra now installs the maintained
+  Google GenAI SDK. [Gemini deprecations](https://ai.google.dev/gemini-api/docs/deprecations)
+
 ## [1.3.0] — 2026-12-11
 
 ### Added
