@@ -13,9 +13,10 @@ An error takes precedence when a batch contains several outcomes. Assessment inp
 
 ## Use the GitHub Action
 
-The composite action runs the same exporter on saved assessments. It needs Python
-3.10 or later on the runner and has no package or model dependencies. The policy
-minimum stays explicit. This step uses a path in a checkout of this repository.
+The composite action runs the same exporter on saved assessments. It requires
+Bash and Python 3.10 or later, and CI exercises it on Linux. The exporter uses
+only the Python standard library. This step uses a path in a checkout of this
+repository and sets the policy minimum explicitly.
 
 ```yaml
 - name: Gate saved assessments
