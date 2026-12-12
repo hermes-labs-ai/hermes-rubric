@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import random
@@ -94,11 +95,11 @@ def _identity(row: dict, at: str) -> tuple[str, str]:
     )
 
 
-def _result(envelope: Any, at: str) -> dict | None:
+def _result(envelope: Any, at: str, tool: dict) -> dict | None:
     row = _object(envelope, at, {"jsonrpc", "id"})
     _require(row["jsonrpc"] == "2.0", f"{at} must be a JSON-RPC 2.0 response")
     _require(
-        row["id"] is None or type(row["id"]) in (str, int, float),
+        type(row["id"]) in (str, int),
         f"invalid {at} response ID",
     )
     _require(
@@ -114,12 +115,32 @@ def _result(envelope: Any, at: str) -> dict | None:
     content = _rows(result.get("content"), f"{at} content")
     for item in content:
         block = _object(item, f"{at} content block", {"type"})
-        if _string(block["type"], f"{at} content type") == "text":
+        kind = _string(block["type"], f"{at} content type")
+        if kind in ("image", "audio"):
+            _string(block.get("data"), f"{at} media data")
+            _string(block.get("mimeType"), f"{at} media type")
+        elif kind == "resource_link":
+            _string(block.get("uri"), f"{at} link URI")
+            _string(block.get("name"), f"{at} link name")
+        elif kind == "resource":
+            resource = _object(block.get("resource"), f"{at} resource", {"uri"})
+            _string(resource["uri"], f"{at} resource URI")
+            _require(
+                any(isinstance(resource.get(k), str) for k in ("text", "blob")),
+                f"missing {at} resource payload",
+            )
+        elif kind != "text":
+            raise ExperimentError(f"unknown {at} content type")
+        else:
             _require(isinstance(block.get("text"), str), f"invalid {at} text content")
     if "structuredContent" in result:
         _object(result["structuredContent"], f"{at} structured content")
     if result.get("isError"):
         return None
+    _require(
+        "outputSchema" not in tool or "structuredContent" in result,
+        f"missing {at} structured content",
+    )
     return {
         field: result[field]
         for field in ("content", "structuredContent")
@@ -151,8 +172,7 @@ def _trace_index(traces: Any) -> dict:
                 f"{at} case",
                 {"tool", "arguments", "result", "expected", "latency_ms"},
             )
-            tool = _string(case["tool"], f"{at} case tool")
-            _require(tool in tools, f"{at} case names an unlisted tool")
+            _string(case["tool"], f"{at} case tool")
             _object(case["arguments"], f"{at} case arguments")
             latency = case["latency_ms"]
             if latency is not None:
@@ -194,12 +214,16 @@ def _mask_strings(value: Any, pattern: re.Pattern, *, drop_meta: bool = False) -
     return value
 
 
+def _digest(value):
+    return hashlib.sha256(_dump(value).encode()).hexdigest()
+
+
 def prepare(traces: Any, suite: Any, seed: int) -> tuple[list[dict], list[dict]]:
     """Return model packets and a separate private replay/grading key."""
     indexed = _trace_index(traces)
     tasks = _index(suite, "id", "suite")
     _require(bool(tasks), "suite must contain at least one case")
-    rng = random.Random(seed)
+    rng = random.Random(_digest([traces, suite, seed]))
     issued: set[str] = set()
     selected = set()
     packets = []
@@ -249,6 +273,7 @@ def prepare(traces: Any, suite: Any, seed: int) -> tuple[list[dict], list[dict]]
             _require(selector not in selected, f"{at} repeats a trace case")
             selected.add(selector)
             case = cases[trace_task]
+            _require(case["tool"] in tools, f"{at} case names an unlisted tool")
             _require(
                 case["tool"] not in distractors,
                 f"{at} includes the target as a distractor",
@@ -275,7 +300,11 @@ def prepare(traces: Any, suite: Any, seed: int) -> tuple[list[dict], list[dict]]
                 }
             )
 
-        result = _result(case["result"], f"{at} trace result") if case else None
+        result = (
+            _result(case["result"], f"{at} trace result", tools[case["tool"]])
+            if case
+            else None
+        )
         model_result = _mask_strings(result, tool_names_pattern, drop_meta=True)
         with_mcp, without_mcp = token("p_"), token("p_")
         packets.extend(
@@ -386,15 +415,27 @@ def replay(key: Any, choices: Any) -> list[dict]:
             "tool_result": None,
         }
     # Random packet identifiers provide an order independent of case and arm.
+    for ident, packet in packets.items():
+        packet["id"] = _followup_id(ident, recorded[ident], packet)
     return [packets[packet_id] for packet_id in sorted(packets)]
+
+
+def _followup_id(ident, choice, packet):
+    return "a_" + _digest([ident, choice, packet["prompt"], packet["tool_result"]])[:32]
 
 
 def grade(key: Any, choices: Any, answers: Any) -> dict:
     """Score exact JSON answers and give the direction of each paired change."""
     cases, recorded = _experiment(key, choices)
-    final = _index(answers, "id", "answers")
+    submitted = _index(answers, "id", "answers")
+    linked = dict(zip(sorted(recorded), replay(key, choices)))
+    final = {
+        ident: submitted[row["id"]]
+        for ident, row in linked.items()
+        if row["id"] in submitted
+    }
     _require(
-        final.keys() == recorded.keys(),
+        final.keys() == recorded.keys() and len(submitted) == len(recorded),
         "answers must have exactly one response per packet ID",
     )
     for row in final.values():
@@ -429,6 +470,12 @@ def grade(key: Any, choices: Any, answers: Any) -> dict:
     negatives = [case for case in scores if case["task"] is None]
     paired = Counter(case["paired_delta"] for case in targets)
     return {
+        "schema_version": "mcp-blind/1",
+        "receipt": {
+            "key_sha256": _digest(key),
+            "choices_sha256": _digest(choices),
+            "answers_sha256": _digest(answers),
+        },
         "target_pairs": len(targets),
         "correct_tools": sum(case["tool_correct"] for case in targets),
         "correct_calls": sum(case["arguments_correct"] for case in targets),

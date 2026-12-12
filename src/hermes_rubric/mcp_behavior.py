@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from .mcp_blind import _read
+from .mcp_blind import ExperimentError, _read, _result
 
 
 def canonical(value: Any) -> bytes:
@@ -61,42 +61,39 @@ def _index(rows, fields):
 def _envelope(raw, tool):
     if raw is None or isinstance(raw, dict) and "collector_error" in raw:
         return None
-    if not isinstance(raw, dict):
+    try:
+        _result(raw, "response", tool)
+    except ExperimentError:
         return False
-    if (
-        raw.get("jsonrpc") != "2.0"
-        or type(raw.get("id")) not in (str, int)
-        or ("error" in raw) == ("result" in raw)
-    ):
-        return False
-    if "error" in raw:
-        error = raw["error"]
-        return (
-            isinstance(error, dict)
-            and type(error.get("code")) is int
-            and isinstance(error.get("message"), str)
+    return True
+
+
+def _leaked(value, marker):
+    if isinstance(value, str):
+        return marker in value
+    if isinstance(value, dict):
+        return any(
+            marker in key or _leaked(item, marker) for key, item in value.items()
         )
-    body = raw["result"]
-    if not isinstance(body, dict):
-        return False
-    content = body.get("content")
+    if isinstance(value, list):
+        return any(_leaked(item, marker) for item in value)
+    return False
+
+
+def _diagnostic(assertion):
+    path = assertion["path"]
+    text = assertion.get("contains", assertion.get("equals"))
     return (
-        type(body.get("isError", False)) is bool
-        and isinstance(content, list)
-        and all(
-            isinstance(b, dict)
-            and b.get("type") in ("text", "audio", "image", "resource", "resource_link")
-            and (b["type"] != "text" or isinstance(b.get("text"), str))
-            for b in content
-        )
+        isinstance(text, str)
+        and bool(text.strip())
         and (
-            "structuredContent" not in body
-            or isinstance(body["structuredContent"], dict)
-        )
-        and (
-            body.get("isError")
-            or "outputSchema" not in tool
-            or "structuredContent" in body
+            path == ["message"]
+            or (
+                len(path) == 3
+                and path[0] == "content"
+                and type(path[1]) is int
+                and path[2] == "text"
+            )
         )
     )
 
@@ -112,12 +109,12 @@ def assess(traces: list, oracles: list) -> dict:
     for (server, version), trace in targets.items():
         tools = _index(trace["tools"], ("name",))
         catalogs.append(
-            dict(
-                server=server,
-                version=version,
-                tools=len(tools),
-                catalog_bytes=len(canonical(trace["tools"])),
-            )
+            {
+                "server": server,
+                "version": version,
+                "tools": len(tools),
+                "catalog_bytes": len(canonical(trace["tools"])),
+            }
         )
         for (task,), case in _index(trace["cases"], ("task",)).items():
             rule = checks.pop((server, version, task), None)
@@ -142,19 +139,19 @@ def assess(traces: list, oracles: list) -> dict:
                 type(ms) not in (int, float) or not math.isfinite(ms) or ms < 0
             ):
                 raise ValueError("Invalid latency")
-            row = dict(
-                server=server,
-                version=version,
-                task=task,
-                tool=case["tool"],
-                discoverability=discovered,
-                interoperability=valid,
-                latency_ms=ms if valid is not None else None,
-                response_bytes=len(canonical(raw)) if valid is not None else None,
-                correctness=None,
-                failure_transparency=None,
-                security=None,
-            )
+            row = {
+                "server": server,
+                "version": version,
+                "task": task,
+                "tool": case["tool"],
+                "discoverability": discovered,
+                "interoperability": valid,
+                "latency_ms": ms if valid is not None else None,
+                "response_bytes": len(canonical(raw)) if valid is not None else None,
+                "correctness": None,
+                "failure_transparency": None,
+                "security": None,
+            }
             if rule:
                 assertions = rule["assertions"]
                 if (
@@ -176,10 +173,7 @@ def assess(traces: list, oracles: list) -> dict:
                 if valid is not None:
                     row["assertions"] = outcomes
                     row["correctness"] = bool(valid and disposition and all(outcomes))
-                    if rule["is_error"] and any(
-                        a["path"][:1] in (["content"], ["message"]) and "contains" in a
-                        for a in assertions
-                    ):
+                    if rule["is_error"] and any(_diagnostic(a) for a in assertions):
                         row["failure_transparency"] = row["correctness"]
                 if "forbidden" in rule:
                     marker = rule["forbidden"]
@@ -191,7 +185,7 @@ def assess(traces: list, oracles: list) -> dict:
                         raise ValueError("Use a unique marker on a rejection control")
                     if valid is not None:
                         row["security"] = bool(
-                            row["correctness"] and marker.encode() not in canonical(raw)
+                            row["correctness"] and not _leaked(raw, marker)
                         )
             rows.append(row)
     if checks:
@@ -208,18 +202,18 @@ def assess(traces: list, oracles: list) -> dict:
             label: sum(r[dimension] is value for r in rows)
             for label, value in (("pass", True), ("fail", False), ("unmeasured", None))
         }
-    return dict(
-        schema_version="mcp-behavior/1",
-        receipt={
+    return {
+        "schema_version": "mcp-behavior/1",
+        "receipt": {
             "traces_sha256": hashlib.sha256(canonical(traces)).hexdigest(),
             "oracles_sha256": hashlib.sha256(canonical(oracles)).hexdigest(),
         },
-        coverage=coverage,
-        catalogs=catalogs,
-        cases=rows,
-        agentic_intuitiveness=None,
-        utility=None,
-    )
+        "coverage": coverage,
+        "catalogs": catalogs,
+        "cases": rows,
+        "agentic_intuitiveness": None,
+        "utility": None,
+    }
 
 
 def main():

@@ -86,3 +86,22 @@ def test_bind_call_and_require_evidence(example):
     assert not assess([trace], [rule])["cases"][0]["correctness"]
     trace["cases"][0]["result"]["result"]["isError"] = "true"
     assert not assess([trace], [rule])["cases"][0]["interoperability"]
+
+
+@pytest.mark.parametrize("marker", ['quote"inside', "new\nline", "back\\slash"])
+def test_escaped_marker_leak_in_keys_and_text(example, marker):
+    trace, rule = example
+    rule["forbidden"] = marker
+    content = trace["cases"][0]["result"]["result"]["content"][0]
+    content[marker] = True
+    assert assess([trace], [rule])["cases"][0]["security"] is False
+    del content[marker]
+    content["text"] += marker
+    assert assess([trace], [rule])["cases"][0]["security"] is False
+
+
+def test_block_type_is_not_a_diagnostic(example):
+    trace, rule = example
+    rule["assertions"] = [{"path": ["content", 0, "type"], "contains": "text"}]
+    trace["cases"][0]["result"]["result"]["content"][0]["text"] = ""
+    assert assess([trace], [rule])["cases"][0]["failure_transparency"] is None

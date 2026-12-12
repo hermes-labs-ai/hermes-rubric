@@ -102,7 +102,17 @@ def _responses(packets, key):
         elif packet_id in (negative["with_mcp"], negative["without_mcp"]):
             answer = negative["answer"]
         answers.append({"id": packet_id, "answer": answer})
+    _bind(key, choices, answers)
     return choices, answers
+
+
+def _bind(key, choices, answers):
+    ids = {
+        c["id"]: p["id"]
+        for c, p in zip(sorted(choices, key=lambda x: x["id"]), replay(key, choices))
+    }
+    for c, a in zip(choices, answers):
+        a["id"] = ids[c["id"]]
 
 
 def test_private_identity_answer_and_target_are_outside_choice_packets(evidence):
@@ -140,7 +150,7 @@ def test_private_identity_answer_and_target_are_outside_choice_packets(evidence)
     with_result = [packet for packet in followups if packet["tool_result"] is not None]
     assert with_result == [
         {
-            "id": key[0]["with_mcp"],
+            "id": with_result[0]["id"],
             "prompt": suite[0]["prompt"],
             "tool_result": {
                 "content": [{"type": "text", "text": "[redacted] [redacted]: 96531"}]
@@ -172,10 +182,11 @@ def test_invalid_attempts_do_not_dispatch_or_get_trace_results(evidence):
             row.update(tool=key[0]["tool"], arguments={"sensor": 1})
         elif row["id"] == key[1]["with_mcp"]:
             row.update(tool="invented_tool", arguments={})
-    for row in answers:
-        if row["id"] == key[0]["with_mcp"]:
+    _bind(key, choices, answers)
+    for choice, row in zip(choices, answers):
+        if choice["id"] == key[0]["with_mcp"]:
             row["answer"] = "96531"
-        elif row["id"] == key[0]["without_mcp"]:
+        elif choice["id"] == key[0]["without_mcp"]:
             row["answer"] = 96531
     assert all(packet["tool_result"] is None for packet in replay(key, choices))
     report = grade(key, choices, answers)
@@ -299,3 +310,34 @@ def test_cli_round_trip_and_rejects_duplicate_json_object_keys(
     with pytest.raises(SystemExit, match="2"):
         main(prepare_args)
     assert "duplicate JSON object key" in capsys.readouterr().err
+
+
+def test_bind_packet_and_followup_to_observed_evidence(evidence):
+    traces, suite = evidence
+    packets, key = prepare(traces, suite, 3)
+    choices, answers = _responses(packets, key)
+    traces[0]["cases"][0]["result"]["result"]["content"][0]["text"] = "Different"
+    _, latest = prepare(traces, suite, 3)
+    with pytest.raises(ExperimentError, match="exactly one response"):
+        replay(latest, choices)
+    next(row for row in choices if row["tool"])["arguments"] = {}
+    with pytest.raises(ExperimentError, match="exactly one response"):
+        grade(key, choices, answers)
+
+
+@pytest.mark.parametrize(
+    "kind", ["bad-id", "unknown", "missing-media", "missing-structured"]
+)
+def test_malformed_responses_are_not_replayed(evidence, kind):
+    traces, suite = evidence
+    raw = traces[0]["cases"][0]["result"]
+    if kind == "bad-id":
+        raw["id"] = None
+    if kind == "unknown":
+        raw["result"]["content"] = [{"type": "mystery"}]
+    if kind == "missing-media":
+        raw["result"]["content"] = [{"type": "image"}]
+    if kind == "missing-structured":
+        traces[0]["tools"][0]["outputSchema"] = {"type": "object"}
+    with pytest.raises(ExperimentError):
+        prepare(traces, suite, 3)
