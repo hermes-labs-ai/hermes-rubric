@@ -57,10 +57,8 @@ _GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/comp
 _GEMINI_MIN_INTERVAL_S = 4.5
 _gemini_last_call_t: list[float] = [0.0]
 
-_OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
+_OPENAI_DEFAULT_MODEL = "gpt-6-luna"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-
-_OPENAI_SDK_DEFAULT_MODEL = "gpt-4o-mini"
 
 _OLLAMA_DEFAULT_MODEL = "qwen3.5:9b"
 _OLLAMA_FALLBACK_MODELS = ["gemma3:12b", "gemma3:4b", "mistral:7b", "qwen3.5:4b"]
@@ -360,18 +358,26 @@ def _gemini_sampling_options(model: str) -> dict[str, int]:
     return {}
 
 
+def _openai_chat_options(model: str, max_tokens: int) -> dict[str, int | str]:
+    if model == "gpt-6-luna":
+        return {
+            "reasoning_effort": "none",
+            "temperature": 0,
+            "max_completion_tokens": max_tokens,
+        }
+    return {"temperature": 0, "seed": 42, "max_tokens": max_tokens}
+
+
 def _call_openai(prompt: str, max_tokens: int) -> str:
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY not set; cannot use openai backend")
-    model = os.environ.get("HERMES_RUBRIC_OPENAI_MODEL", _OPENAI_DEFAULT_MODEL)
+    model = openai_model()
 
     payload = json.dumps({
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0,
-        "seed": 42,
-        "max_tokens": max_tokens,
+        **_openai_chat_options(model, max_tokens),
     }).encode()
     req = urllib.request.Request(
         _OPENAI_URL,
@@ -441,7 +447,7 @@ def _call_ollama(prompt: str, max_tokens: int) -> str:
 
 
 def openai_sdk_model() -> str:
-    return os.environ.get("HERMES_RUBRIC_OPENAI_SDK_MODEL", _OPENAI_SDK_DEFAULT_MODEL)
+    return os.environ.get("HERMES_RUBRIC_OPENAI_SDK_MODEL", _OPENAI_DEFAULT_MODEL)
 
 
 def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
@@ -467,9 +473,8 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
     resp = client.chat.completions.create(
         model=model,
         messages=[{"role": "user", "content": prompt}],
-        temperature=0,
-        seed=42,
-        max_tokens=max_tokens,
+        # Forward provider options through the older supported SDK as well.
+        extra_body=_openai_chat_options(model, max_tokens),
     )
     return (resp.choices[0].message.content or "").strip()
 

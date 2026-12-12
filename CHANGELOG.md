@@ -2,6 +2,12 @@
 
 ## [1.3.1]
 
+### Changed
+
+- Use GPT-6 Luna by default for the opt-in OpenAI REST and SDK backends ahead
+  of GPT-4o mini's retirement. See [OpenAI model selection](docs/BACKENDS.md#openai-model-selection)
+  for model overrides and guidance on comparing scores.
+
 ### Fixed
 
 - Restore both opt-in Gemini backends with Gemini 3.5 Flash-Lite after Google
