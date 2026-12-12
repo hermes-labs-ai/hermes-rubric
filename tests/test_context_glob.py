@@ -37,8 +37,8 @@ def test_unreadable_match_keeps_sibling_and_is_disclosed(tmp_path, monkeypatch):
     assert coverage.considered_sources == 1
     assert coverage.status == "partial"
     limitations = " ".join(coverage.limitations)
-    assert "Could not read context source" in limitations
-    assert "b.md" in limitations
+    assert "1 matched context source could not be read." in limitations
+    assert "b.md" not in limitations and str(tmp_path) not in limitations
 
 
 def test_unreadable_match_does_not_echo_exception_text(tmp_path, monkeypatch):
@@ -57,3 +57,16 @@ def test_all_readable_matches_stay_complete(tmp_path):
     assert coverage.total_sources == coverage.considered_sources == 2
     assert coverage.status == "complete"
     assert coverage.limitations == ()
+
+
+def test_several_unreadable_matches_give_one_limitation(tmp_path, monkeypatch):
+    pattern = _two_files(tmp_path)
+
+    def fake(self, *args, **kwargs):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "read_text", fake)
+    coverage = load_context_path(pattern, window_bytes=WINDOW).coverage(WINDOW)
+    text = " ".join(coverage.limitations)
+    assert text.count("2 matched context sources could not be read.") == 1
+    assert "a.md" not in text and "b.md" not in text
