@@ -1,0 +1,52 @@
+# Measuring MCP behavior
+
+Use this experimental, offline instrument to investigate a regression or test whether agents can tell adjacent tools apart. It runs on saved synthetic traces. It never launches a server or executes a model's proposed calls. Results have their own schema, separate from the main assessment API. There is no composite quality score.
+
+## Run a deterministic check
+
+From a source checkout with the project installed, try the [captured format example](../examples/mcp/traces.json) and its [independent expectations](../examples/mcp/oracles.json). The example is constructed test data.
+
+```sh
+python -m hermes_rubric.mcp_behavior examples/mcp/traces.json examples/mcp/oracles.json > report.json
+```
+
+For a real study, record tool definitions including input schemas from tools/list and the raw JSON-RPC reply to each controlled tools/call. Record the server version, transport, protocol, revision, environment, fixtures and timing boundary with the observations. Use a throwaway store, synthetic inputs and a reviewed allowlist. Capture first-run and steady-state latency separately. Exclude credentials and private records. Treat returned text as untrusted data. Record a missing result as null or an object with collector_error. Only use a complete catalog when testing discovery.
+
+Freeze an oracle before the comparison. Bind each expectation to server, version, task, tool and exact JSON arguments. For repeated runs use separate input files. Each assertion starts at the result object, or at the error object for an expected rpc_error code. A path contains object keys and zero-based array indices. Use equals for exact JSON or contains and excludes for case-sensitive text. Missing paths fail both text tests. For a rejection control, forbidden is a synthetic marker known to be present in the input or protected fixture. Confirm the positive control can actually retrieve the fixture. The marker check only covers literal disclosure in that response.
+
+The report records hashes of canonical JSON, coverage counts and per-case observations. Compare with the original traces and oracles using the server, version and task key. A null value means unmeasured. A well-formed report can contain failed checks. The command fails for invalid inputs. Decide release thresholds outside the instrument.
+
+## Test selection and paired utility
+
+Use [the example suite](../examples/mcp/suite.json) as a template. Write prompts without tool names, server names or solution clues. Include nearest-neighbor distractors as well as requests no tool can satisfy. Use a null task for the latter. Choose the answer type and exact acceptable arguments in advance. Prefer tasks with an objective outcome.
+
+```sh
+python -m hermes_rubric.mcp_blind prepare --traces examples/mcp/traces.json --suite examples/mcp/suite.json --seed 42 --packets packets.json --key key.json
+# Collect choices from isolated model sessions before replay.
+python -m hermes_rubric.mcp_blind replay --key key.json --choices choices.json --packets followups.json
+# Collect final answers before grading.
+python -m hermes_rubric.mcp_blind grade --key key.json --choices choices.json --answers answers.json --report paired.json
+```
+
+Keep the seed, key, original traces and suite away from participants. Review each generated packet for indirect identity clues, sensitive fields and redactions that would remove the answer. Use the optional redact list for extra literal aliases. Inspect schemas manually before use. Literal masking uses word boundaries. Embedded brand names may survive. Sanitization cannot guarantee anonymity. Blind aliases deliberately isolate descriptions and schemas from name cues. Run an additional natural-name condition before inferring behavior in a real client.
+
+Give the participant one packet at a time in a fresh context, with no other tools. Select a single tool and minimal arguments or abstain. Collect an array of objects with id, tool and arguments. For abstention both tool and arguments are null. For a no-tool packet record the forced null selection. Use the new IDs from replay, which bind answers to the specific choices and results. Give each corresponding follow-up in isolation and collect an array of objects with id and answer, using null when evidence is insufficient. Preserve all attempts, model version, instructions, sampling settings, ordering, seed and costs. Repeat with fresh seeds and different model families. Keep tuning prompts separate from held-out confirmation.
+
+Only exact recorded calls can receive a successful reply. Valid alternative arguments can miss the replay. Inspect those cases and run a controlled follow-up before blaming a tool. Report correct calls, replay coverage and paired answer changes together. An agent can answer correctly without a tool. A no-tool result measures the specified task and supplied context only.
+
+## Evidence by dimension
+
+The failure references below link to the [calibration taxonomy](../calibration/failure-mode-taxonomy.md). The deterministic checks are deliberately narrow.
+
+| Dimension | Observable evidence | Failure reference |
+|---|---|---|
+| Correctness | Exact disposition and case-specific assertions, including negative cases | FM-17 |
+| Agentic intuitiveness | Correct tool versus exact argument selection among distractors and abstention on impossible tasks | FM-20 |
+| Discoverability | Target listed with a description and object input schema. Verify external listings separately | FM-02 |
+| Utility | Matched final answers with and without replay, including harms and ties | FM-21 |
+| Efficiency | Canonical UTF-8 catalog and response bytes plus observed call milliseconds. No model token or cost estimate | FM-13 |
+| Failure transparency | Explicit tool or protocol error accompanied by the expected diagnostic text | FM-15 |
+| Security | Rejection and absence of a known fixture marker. No broader security inference | FM-22 |
+| Interoperability | JSON-RPC envelope, basic content shapes, structured response presence for declared output contracts. Run schema validation and real clients separately | FM-10 |
+
+The [MCP tool specification](https://modelcontextprotocol.io/specification/latest/server/tools) distinguishes protocol errors and tool execution errors. [Tested MCP](https://testedmcp.com/methodology/) measures distribution and basic operation separately. [Research on description quality](https://arxiv.org/abs/2602.14878) motivates measuring task outcomes alongside context cost. [Tool Differentia](https://doi.org/10.5281/zenodo.21820025) motivates testing neighboring alternatives. LintLang can screen descriptions before replay. Little Canary can separately screen model-facing text. Neither establishes that an agent will choose the right call.

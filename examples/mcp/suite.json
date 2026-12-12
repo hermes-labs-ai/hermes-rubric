@@ -1,0 +1,25 @@
+[
+  {
+    "server": "fixture",
+    "version": "demo",
+    "id": "reading",
+    "task": "Reading at A",
+    "prompt": "What is the air reading in Celsius at site A? Return a number.",
+    "answer": 17,
+    "distractors": [
+      "humidity"
+    ]
+  },
+  {
+    "server": "fixture",
+    "version": "demo",
+    "id": "control",
+    "task": null,
+    "prompt": "Can you determine the current wind speed at site A? Return a number if available.",
+    "answer": null,
+    "distractors": [
+      "temperature",
+      "humidity"
+    ]
+  }
+]
