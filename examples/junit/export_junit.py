@@ -17,7 +17,7 @@ from xml.etree import ElementTree as ET
 
 CASE_ID = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 ARTIFACT_LIMIT = 4 * 1024 * 1024
-SUPPORTED_TOOL_VERSIONS = ("hermes-rubric 1.2.3", "hermes-rubric 1.3.0")
+SUPPORTED_TOOL_VERSIONS = ("hermes-rubric 1.2.3", "hermes-rubric 1.3.0", "hermes-rubric 1.3.1")
 SOURCE_CLASSES = ("code", "test", "config", "readme", "doc", "other")
 
 
