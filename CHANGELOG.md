@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.1]
+
+### Fixed
+
+- Restore both opt-in Gemini backends with Gemini 3.5 Flash-Lite after Google
+  retired their previous default. The `google` extra now installs the maintained
+  Google GenAI SDK. [Gemini deprecations](https://ai.google.dev/gemini-api/docs/deprecations)
+- Use the published `qwen3.5:9b` Ollama tag by default and reserve the output
+  budget for assessment JSON by disabling thinking for Qwen 3.5.
+  [Qwen 3.5 tags](https://ollama.com/library/qwen3.5) · [Ollama generate API](https://docs.ollama.com/api/generate)
+
 ## [1.3.0] — 2026-12-11
 
 ### Added

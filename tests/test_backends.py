@@ -61,6 +61,72 @@ def test_call_ollama_backend():
     assert result == "ollama response"
 
 
+@pytest.mark.parametrize(
+    ("installed", "selected", "thinking"),
+    [
+        (["gemma3:12b", "qwen3.5:9b"], "qwen3.5:9b", {"think": False}),
+        (["qwen3.5:4b"], "qwen3.5:4b", {"think": False}),
+        (["qwen3.5:4b", "gemma3:4b"], "gemma3:4b", {}),
+    ],
+)
+def test_call_ollama_uses_installed_model_options(installed, selected, thinking):
+    import io
+    import json
+    from hermes_rubric import backends
+
+    tags = io.BytesIO(json.dumps({"models": [{"name": name} for name in installed]}).encode())
+    response = io.BytesIO(b'{"response":" result "}')
+    with patch("urllib.request.urlopen", side_effect=[tags, response]) as urlopen:
+        assert backends.call("rubric prompt", backend="ollama-local", max_tokens=64) == "result"
+
+    assert urlopen.call_args_list[0].args[0] == "http://localhost:11434/api/tags"
+    request = urlopen.call_args_list[1].args[0]
+    assert request.full_url == "http://localhost:11434/api/generate"
+    assert json.loads(request.data) == {
+        "model": selected,
+        "prompt": "rubric prompt",
+        "stream": False,
+        "options": {"num_predict": 64},
+        **thinking,
+    }
+
+
+@pytest.mark.parametrize(
+    ("model_override", "model", "sampling"),
+    [
+        (None, "gemini-3.5-flash-lite", {}),
+        ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite", {"temperature": 0}),
+        ("gemini-4-neon", "gemini-4-neon", {}),
+    ],
+)
+def test_call_gemini_posts_model_options(monkeypatch, model_override, model, sampling):
+    import json
+    from hermes_rubric import backends
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("HERMES_RUBRIC_GEMINI_MODEL", raising=False)
+    if model_override is not None:
+        monkeypatch.setenv("HERMES_RUBRIC_GEMINI_MODEL", model_override)
+    monkeypatch.setattr(backends, "_gemini_last_call_t", [0.0])
+
+    with patch("urllib.request.urlopen") as urlopen:
+        urlopen.return_value.__enter__.return_value.read.return_value = (
+            b'{"choices":[{"message":{"content":" result "}}]}'
+        )
+        assert backends.call("rubric prompt", backend="google-gemini", max_tokens=64) == "result"
+
+    req = urlopen.call_args.args[0]
+    assert req.full_url == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert req.get_header("Authorization") == "Bearer test-key"
+    assert json.loads(req.data) == {
+        "model": model,
+        "messages": [{"role": "user", "content": "rubric prompt"}],
+        "max_tokens": 64,
+        **sampling,
+    }
+    assert backends.gemini_model() == model
+
+
 def test_call_openai_basic(monkeypatch):
     """OpenAI backend posts JSON with model+temperature+seed and returns content."""
     import json as _json

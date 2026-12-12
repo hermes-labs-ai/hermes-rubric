@@ -246,6 +246,7 @@ For evaluation or deployment engineering around a specific application, contact 
 - [Backends](docs/BACKENDS.md)
 - [CLI](docs/CLI.md)
 - [Benchmarks and evidence limits](docs/BENCHMARKS.md)
+- [v1.3.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.1)
 - [v1.3.0 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.0)
 - [v1.2.3 release notes](RELEASE-NOTES-v1.2.3.md)
 - [v1.2.2 release notes](RELEASE-NOTES-v1.2.2.md)
@@ -255,8 +256,10 @@ For evaluation or deployment engineering around a specific application, contact 
 
 ## Integration examples
 
+[Measure MCP behavior](docs/mcp-behavior.md) with captured calls, blind tool choices and paired no-tool controls.
+
 - [Grade support handoffs in Promptfoo](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/promptfoo/)
-- [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/junit/)
+- [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
 - [Collect assessment evidence from selected OpenTelemetry spans](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/opentelemetry/)
 - [Verify assessment receipts between GitLab jobs](https://github.com/hermes-labs-ai/hermes-rubric/tree/9ddf7afa5fb2b706c42ffb21c2558d7e2856a8ed/examples/gitlab/)
 - [Review saved Harbor benchmark trials](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/harbor/)
