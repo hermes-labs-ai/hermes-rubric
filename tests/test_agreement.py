@@ -80,6 +80,33 @@ def test_partially_agreeing_runs_kappa_in_open_unit_interval():
     assert out["matched_dims"] == 6
 
 
+@pytest.mark.parametrize("run_number", [1, 2])
+@pytest.mark.parametrize("reverse_duplicates", [False, True])
+def test_duplicate_scored_names_raise(run_number, reverse_duplicates):
+    runs = [_run({"Evidence": 8, "Clarity": 6}), _run({"Evidence": 8, "Clarity": 6})]
+    entries = runs[run_number - 1]["per_dim_scores"]
+    entries.append({"dim_id": "other_id", "name": "Evidence", "score": 2})
+    if reverse_duplicates:
+        entries[0], entries[-1] = entries[-1], entries[0]
+
+    with pytest.raises(ValueError, match=rf"Duplicate scored dimension name 'Evidence' in run{run_number}"):
+        cohens_kappa(*runs)
+
+
+def test_unique_scored_names_match_across_dimension_ids():
+    r1 = _run({"Evidence": 8.2, "Clarity": 6})
+    r2 = _run({"Clarity": 6, "Evidence": 7.8})
+    r2["per_dim_scores"].append({"dim_id": "unscored", "dim_name": "Evidence"})
+
+    out = cohens_kappa(r1, r2)
+
+    assert out["mean_kappa"] == 1.0
+    assert out["per_dimension"] == [
+        {"dim_name": "Clarity", "score_run1": 6, "score_run2": 6},
+        {"dim_name": "Evidence", "score_run1": 8, "score_run2": 8},
+    ]
+
+
 # ----- mismatched rubric handling -----
 
 def test_mismatched_dims_warn_and_drop():
@@ -131,3 +158,21 @@ def test_kappa_cli_writes_report(tmp_path, capsys):
 def test_kappa_cli_missing_file_returns_nonzero(tmp_path):
     rc = kappa_main(["--run1", str(tmp_path / "nope.json"), "--run2", str(tmp_path / "nope.json")])
     assert rc == 1
+
+
+def test_kappa_cli_rejects_duplicate_names_without_writing_report(tmp_path, capsys):
+    p1 = tmp_path / "r1.json"
+    p2 = tmp_path / "r2.json"
+    out_path = tmp_path / "kappa.json"
+    p1.write_text(json.dumps(_run({"Evidence": 8})))
+    run = _run({"Evidence": 8})
+    run["per_dim_scores"].append({"dim_id": "other_id", "dim_name": "Evidence", "score": 8})
+    p2.write_text(json.dumps(run))
+
+    rc = kappa_main(["--run1", str(p1), "--run2", str(p2), "--out", str(out_path)])
+
+    assert rc == 1
+    output = capsys.readouterr()
+    assert output.err == "ERROR: Duplicate scored dimension name 'Evidence' in run2.\n"
+    assert output.out == ""
+    assert not out_path.exists()
