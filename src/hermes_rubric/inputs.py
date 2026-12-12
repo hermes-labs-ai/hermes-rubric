@@ -195,6 +195,7 @@ def load_context_path(
         try:
             raw = item.read_text(errors="replace")
         except OSError:
+            limitations.append(f"Could not read context source {item}.")
             continue
         visible, truncated = _utf8_prefix(raw, per_file)
         parts.append(visible)
