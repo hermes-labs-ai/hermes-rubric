@@ -59,6 +59,21 @@ def test_synthesize_returns_valid_rubric():
     assert result["rubric_intent"] != ""
 
 
+def test_synthesize_rejects_duplicate_dimension_ids():
+    from hermes_rubric import synthesize as synth_mod
+
+    rubric = _make_rubric()
+    rubric["dimensions"][2]["id"] = "dim_1"
+    backend = patch.object(synth_mod.backends, "call", return_value=json.dumps(rubric))
+    with backend, pytest.raises(ValueError, match="Duplicate dimension id 'dim_1'"):
+        synth_mod.synthesize(
+            intent="rate as publication-ready",
+            context_summary="style guide content",
+            target_type="paper",
+            backend="claude-cli",
+        )
+
+
 def test_synthesize_preserves_the_configured_target_type():
     """Backend output cannot silently replace caller-bound target metadata."""
     from hermes_rubric import synthesize as synth_mod

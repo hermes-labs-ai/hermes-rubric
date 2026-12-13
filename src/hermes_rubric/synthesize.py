@@ -118,10 +118,15 @@ def _validate_rubric(rubric: dict) -> None:
     dims = rubric.get("dimensions", [])
     if len(dims) < 3:
         raise ValueError(f"Rubric has only {len(dims)} dimensions — minimum 3 required.")
+    seen_ids = set()
     for i, d in enumerate(dims):
         for field in ("id", "name", "description", "evidence_instructions"):
             if field not in d:
                 raise ValueError(f"Dimension {i} missing field '{field}'")
+        dim_id = d["id"]
+        if dim_id in seen_ids:
+            raise ValueError(f"Duplicate dimension id {dim_id!r}")
+        seen_ids.add(dim_id)
 
 
 def load_pinned(path: str | Path) -> dict[str, Any]:
