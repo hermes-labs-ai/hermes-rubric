@@ -104,7 +104,12 @@ The aggregate is a signal, not a verdict. Keep caller thresholds and runtime mut
 
 ## Backends and controlled runs
 
-Automatic backend selection checks authenticated Claude Code first, then local Ollama. Cloud providers are explicit opt-ins. Pin a backend for controlled workflows, for example:
+Automatic backend selection tries authenticated Claude Code first, then local
+Ollama. Claude Code can send artifact and context excerpts to its configured
+provider. For an assessment that must stay local, explicitly select
+`--backend ollama-local` with a trusted local service and local model. Check
+the selected inputs and the [security policy](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/SECURITY.md)
+before using an external backend. Pin a backend for controlled workflows:
 
 ```bash
 hermes-rubric \
