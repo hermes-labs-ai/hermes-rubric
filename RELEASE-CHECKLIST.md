@@ -2,6 +2,29 @@
 
 Run from a clean release worktree at the exact candidate commit.
 
+## Release workflow build
+
+The PyPI workflow builds on Ubuntu 24.04 x86-64 with the full CPython version
+in [publish.yml](.github/workflows/publish.yml). Before a release, use its
+locked wheels in a fresh environment on that platform:
+
+```bash
+release_build_env="$(mktemp -d)" || exit 1
+python -I -m venv "$release_build_env"
+"$release_build_env/bin/python" -I -m pip --isolated install \
+  --index-url https://pypi.org/simple --require-hashes --only-binary=:all: \
+  --requirement .github/release-build-requirements.txt
+"$release_build_env/bin/python" -I -m pip check
+"$release_build_env/bin/python" -I -m build --no-isolation
+"$release_build_env/bin/python" -I -m twine check dist/*
+```
+
+Refresh [the lock](.github/release-build-requirements.txt) when updating
+the build tools or runner. Resolve Build, Hatchling and Twine in a fresh
+environment for the target Python and platform. Record each resolved wheel's
+exact version and SHA-256 digest, then verify the lock with the commands above.
+Keep the package's runtime dependency ranges in `pyproject.toml`.
+
 ## Local gates
 
 ```bash
