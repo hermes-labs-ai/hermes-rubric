@@ -24,6 +24,31 @@ Hermes turns an artifact into cited evidence, dimension scores, honest coverage 
 Start with the [offline Markdown report walkthrough](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.0/docs/quickstart.md#create-a-markdown-report-offline)
 to render and inspect saved synthetic assessments without a model or credentials.
 
+## Score or rescore with Inspect AI
+
+[Inspect AI’s extensions gallery](https://inspect.aisi.org.uk/extensions/) lists
+Hermes Rubric under Analysis for [scoring](https://github.com/UKGovernmentBEIS/inspect_ai/pull/5265)
+and [rescoring](https://github.com/UKGovernmentBEIS/inspect_ai/pull/7217).
+Add the [native scorer](docs/ADAPTERS.md#inspect-ai-scorer) to a task or grade
+saved answers without rerunning the agent.
+
+For a trusted log and a [configured Ollama grader](docs/quickstart.md#pick-a-backend-explicitly),
+write the new scores to a fresh file. Inspect can also load provider settings
+and model roles from the log.
+
+```bash
+pip install "hermes-rubric[inspect]"
+inspect score run.eval --output-file graded.eval --action overwrite \
+  --scorer hermes_rubric/hermes_rubric_scorer \
+  -S backend=ollama-local -S intent="Check each claim against the evidence."
+```
+
+Each successful score records citations and how much of the answer Rubric
+inspected in `Score.metadata["hermes_rubric"]`. Did every planned sample
+receive a score? [Eval Coverage Check](https://github.com/hermes-labs-ai/eval-coverage-check)
+can [audit the scored log locally](docs/ADAPTERS.md#check-coverage-after-scoring)
+against a roster frozen before the evaluation. It runs independently of Rubric.
+
 ## Install
 
 The base package requires Python 3.10 or newer and PyYAML:
@@ -58,7 +83,7 @@ For the example below, install the OpenAI extra and set `OPENAI_API_KEY`:
 pip install "hermes-rubric[openai]"
 ```
 
-Framework adapters are optional extras too: `hermes-rubric[inspect]` bundles an Inspect AI scorer and `hermes-rubric[openai-agents]` grades completed OpenAI Agents SDK runs. See [Adapters](docs/ADAPTERS.md).
+For completed OpenAI Agents SDK runs, use the optional [OpenAI Agents adapter](docs/ADAPTERS.md#openai-agents-sdk-adapter).
 
 Automatic selection tries Claude Code first, then local Ollama. Claude Code can
 send evaluation data to its configured provider. Select `ollama-local` explicitly
@@ -83,13 +108,6 @@ print(result.feedback(FeedbackPolicy(minimum_score=7)).to_prompt())
 ```
 
 The same call can sit inside LangChain, the OpenAI Agents SDK, Semantic Kernel, PydanticAI, a bespoke loop, a notebook, CI, or a plain Python service. Those frameworks are not core dependencies, and Hermes does not run an agent loop for you.
-
-## Listed in
-
-[Inspect AI's extensions gallery](https://github.com/UKGovernmentBEIS/inspect_ai/blob/main/docs/extensions/extensions.yml)
-lists the [Inspect AI scorer adapter](docs/ADAPTERS.md#inspect-ai-scorer)
-(merged [UKGovernmentBEIS/inspect_ai#5265](https://github.com/UKGovernmentBEIS/inspect_ai/pull/5265),
-2026-09-09) — a listing, not an endorsement.
 
 ## One transaction, three evidence-first stages
 
