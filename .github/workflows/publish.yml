@@ -1,13 +1,18 @@
-name: Publish to PyPI
+name: Build release artifacts and publish to PyPI
 
 on:
+  pull_request:
+    paths:
+      - ".github/release-build-requirements.txt"
+      - ".github/workflows/publish.yml"
+      - "pyproject.toml"
   release:
     types: [published]
 
 jobs:
   build:
     # Plugin-only releases do not publish a new Python distribution.
-    if: startsWith(github.event.release.tag_name, 'v')
+    if: github.event_name == 'pull_request' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -32,6 +37,7 @@ jobs:
           "$RUNNER_TEMP/rubric-release-build/bin/python" -I -m pip check
 
       - name: Verify release tag matches package version
+        if: github.event_name == 'release'
         run: |
           package_version="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
           test "${GITHUB_REF_NAME}" = "v${package_version}"
@@ -47,6 +53,7 @@ jobs:
           path: dist/
 
   publish:
+    if: github.event_name == 'release'
     needs: build
     runs-on: ubuntu-latest
     environment: pypi

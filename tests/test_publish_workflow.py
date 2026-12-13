@@ -57,10 +57,22 @@ def test_publish_workflow_keeps_build_and_oidc_publication_separate():
 
 def test_plugin_only_release_skips_python_package_publication():
     jobs = _workflow()["jobs"]
-    assert jobs["build"]["if"] == "startsWith(github.event.release.tag_name, 'v')"
+    assert jobs["build"]["if"] == (
+        "github.event_name == 'pull_request' || startsWith(github.event.release.tag_name, 'v')"
+    )
     assert jobs["publish"]["needs"] == "build"
-    # No always() override may run publishing after a skipped build.
-    assert "if" not in jobs["publish"]
+
+
+def test_pull_requests_can_build_without_publishing():
+    workflow = _workflow()
+    assert workflow[True]["pull_request"] == {
+        "paths": [".github/release-build-requirements.txt", ".github/workflows/publish.yml", "pyproject.toml"]
+    }
+    assert workflow["jobs"]["publish"]["if"] == "github.event_name == 'release'"
+    build_steps = workflow["jobs"]["build"]["steps"]
+    assert _named_step(build_steps, "Verify release tag matches package version")["if"] == (
+        "github.event_name == 'release'"
+    )
 
 
 def test_publish_build_uses_pinned_dependencies_without_isolated_reresolution():
