@@ -91,7 +91,12 @@ hermes-rubric --target <path> --pin-rubric <path>        [--backend <backend>]
 
 - `--context` is required unless `--artifact-class` or `--pin-rubric` is set
   — the CLI fails closed rather than guessing a rubric with no grounding.
-- Package scoring requires a working backend; `claude-cli` needs the Claude CLI
+- Review target and context inputs before choosing a backend. Auto-selection
+  tries Claude Code first, which may send excerpts to its configured provider.
+  For local-only assessments, explicitly choose `--backend ollama-local` with
+  a trusted local service and local model. See the
+  [security policy](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/SECURITY.md).
+- Package scoring requires a working backend. `claude-cli` needs the Claude CLI
   authenticated in the environment, `ollama-local` needs a local Ollama
   server with a pulled model — an unconfigured backend will hang or fail
   rather than silently degrade.

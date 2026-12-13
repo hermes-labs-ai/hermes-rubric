@@ -1,13 +1,17 @@
 # Backends
 
-Seven built-in backends are available. Automatic selection checks only Claude Code, then local Ollama; cloud backends are explicit opt-ins through `--backend <name>`.
+Automatic selection checks Claude Code, then local Ollama. Claude Code may
+process assessment data through its configured remote provider. To choose a
+backend yourself, use `--backend <name>` or the Python API's `backend` argument.
+See the [security policy](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/SECURITY.md)
+for the data and plugin trust boundaries.
 
 ## Built-in matrix
 
 | Backend | Requires | Notes |
 |---|---|---|
-| `claude-cli` | Claude Code installed (`claude --print`) | First automatic candidate. |
-| `ollama-local` | Ollama running locally (default `qwen3.5:9b`) | Zero cost, offline. Fallback chain: `gemma3:12b` → `gemma3:4b` → `mistral:7b` → `qwen3.5:4b`. |
+| `claude-cli` | Authenticated Claude Code | First automatic candidate. Uses the configured Claude Code provider. |
+| `ollama-local` | Ollama running locally (default `qwen3.5:9b`) | Offline with a local model and offline Ollama configuration. Fallback chain: `gemma3:12b` → `gemma3:4b` → `mistral:7b` → `qwen3.5:4b`. |
 | `dashscope-qwen` | `DASHSCOPE_API_KEY` | Alibaba Cloud Qwen. |
 | `google-gemini` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | REST. |
 | `openai` | `OPENAI_API_KEY` | REST, no SDK dep. |
@@ -18,10 +22,16 @@ Seven built-in backends are available. Automatic selection checks only Claude Co
 
 If `--backend` is not specified, hermes-rubric auto-detects in priority order:
 
-1. `claude-cli` when authenticated `claude --print ping` succeeds
+1. `claude-cli` when its authenticated `claude --print` probe succeeds
 2. `ollama-local` when `http://localhost:11434/api/tags` is reachable
 
 Force one with `--backend claude-cli` (or any other name from the matrix above).
+
+Claude Code uses its configured provider and authentication. Assessment calls
+use `--bare` when `ANTHROPIC_API_KEY` is set. Subscription-authenticated runs
+can still inherit Claude Code configuration and hooks. Managed configuration
+follows the organization's policy.
+[Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
 Ollama requests set `think: false` for Qwen 3.5 models to leave the output
 budget available for assessment JSON. [Ollama generate API](https://docs.ollama.com/api/generate)
@@ -112,7 +122,9 @@ Ship a third-party package via the `hermes_rubric.backends` entry-point group:
 my-backend = "my_pkg.backend:MyBackend"
 ```
 
-Users `pip install` your package, and hermes-rubric discovers it on first call.
+Users `pip install` your package, and Hermes Rubric imports the entry point when
+it first looks up or lists backends, including built-in backends. Install backend
+plugins only from sources you trust.
 
 ## Reference implementation
 

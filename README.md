@@ -60,7 +60,11 @@ pip install "hermes-rubric[openai]"
 
 Framework adapters are optional extras too: `hermes-rubric[inspect]` bundles an Inspect AI scorer and `hermes-rubric[openai-agents]` grades completed OpenAI Agents SDK runs. See [Adapters](docs/ADAPTERS.md).
 
-You can instead use local Ollama, Claude Code, another built-in backend, or a backend plugin. Automatic selection checks authenticated Claude Code first, then local Ollama; cloud providers are always explicit opt-ins. See [Backends](docs/BACKENDS.md).
+Automatic selection tries Claude Code first, then local Ollama. Claude Code can
+send evaluation data to its configured provider. Select `ollama-local` explicitly
+to use your local Ollama service. DashScope, Gemini, OpenAI and plugin backends
+require explicit selection. See [Backends](docs/BACKENDS.md) and
+the [security policy](SECURITY.md).
 
 ```python
 from hermes_rubric import FeedbackPolicy, assess
