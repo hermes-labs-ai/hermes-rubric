@@ -158,6 +158,17 @@ def test_artifact_class_needs_no_intent_or_context(controlled_pipeline):
     assert result.rubric["rubric_source"] == "class-template"
 
 
+def test_artifact_class_rejects_duplicate_dimension_ids(controlled_pipeline, monkeypatch):
+    template = copy.deepcopy(assessment_mod.load_class("repo-readme"))
+    dims = template["dimensions"]
+    dims[-1]["id"] = dims[0]["id"]
+    monkeypatch.setattr(assessment_mod, "load_class", lambda name: template)
+
+    with pytest.raises(AssessmentError, match="Duplicate dimension id") as exc_info:
+        assess("answer", artifact_class="repo-readme")
+    assert exc_info.value.stage == "rubric"
+
+
 def test_cli_and_api_share_the_same_result_contract(
     controlled_pipeline,
     monkeypatch,

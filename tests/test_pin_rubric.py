@@ -71,6 +71,17 @@ def test_load_pinned_rejects_duplicate_dimension_ids(tmp_path):
         load_pinned(pinned)
 
 
+@pytest.mark.parametrize("bad_id", [[], {}, None, 1, " "])
+def test_load_pinned_rejects_malformed_dimension_ids(tmp_path, bad_id):
+    rubric = copy.deepcopy(RUBRIC)
+    rubric["dimensions"][0]["id"] = bad_id
+    pinned = tmp_path / "rubric.json"
+    pinned.write_text(json.dumps(rubric))
+
+    with pytest.raises(ValueError, match="Dimension 0"):
+        load_pinned(pinned)
+
+
 def test_load_pinned_rejects_invalid_inputs(tmp_path):
     invalid = tmp_path / "invalid.json"
     invalid.write_text("[1, 2]")

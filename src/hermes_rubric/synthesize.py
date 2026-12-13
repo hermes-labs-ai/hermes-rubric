@@ -124,6 +124,8 @@ def _validate_rubric(rubric: dict) -> None:
             if field not in d:
                 raise ValueError(f"Dimension {i} missing field '{field}'")
         dim_id = d["id"]
+        if not isinstance(dim_id, str) or not dim_id.strip():
+            raise ValueError(f"Dimension {i} must have a non-empty string id")
         if dim_id in seen_ids:
             raise ValueError(f"Duplicate dimension id {dim_id!r}")
         seen_ids.add(dim_id)
