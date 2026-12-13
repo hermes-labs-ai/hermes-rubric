@@ -10,7 +10,7 @@ for the data and plugin trust boundaries.
 
 | Backend | Requires | Notes |
 |---|---|---|
-| `claude-cli` | Authenticated Claude Code | First automatic candidate. Uses the configured Claude Code provider. |
+| `claude-cli` | Authenticated Claude Code with the flags below | First automatic candidate. Uses the configured Claude Code provider. |
 | `ollama-local` | Ollama running locally (default `qwen3.5:9b`) | Offline with a local model and offline Ollama configuration. Fallback chain: `gemma3:12b` → `gemma3:4b` → `mistral:7b` → `qwen3.5:4b`. |
 | `dashscope-qwen` | `DASHSCOPE_API_KEY` | Alibaba Cloud Qwen. |
 | `google-gemini` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | REST. |
@@ -27,10 +27,16 @@ If `--backend` is not specified, hermes-rubric auto-detects in priority order:
 
 Force one with `--backend claude-cli` (or any other name from the matrix above).
 
-Claude Code uses its configured provider and authentication. Assessment calls
-use `--bare` when `ANTHROPIC_API_KEY` is set. Subscription-authenticated runs
-can still inherit Claude Code configuration and hooks. Managed configuration
-follows the organization's policy.
+Claude Code receives prompts on standard input and uses its configured provider
+and authentication. Both availability and assessment calls pass `--tools ""`,
+`--disallowed-tools "*"`, `--strict-mcp-config`, `--disable-slash-commands`, and
+`--no-session-persistence`. With `ANTHROPIC_API_KEY` set, Rubric also requests
+`--bare`. Contextual runs can still inherit configuration and hooks. Managed
+MCP follows the organization's policy.
+
+The availability probe uses Claude Code's default model. Assessment calls use
+the Rubric model, configurable via `HERMES_RUBRIC_CLAUDE_MODEL`. If your Claude
+Code version lacks these flags, upgrade it or explicitly choose another backend.
 [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
 Ollama requests set `think: false` for Qwen 3.5 models to leave the output

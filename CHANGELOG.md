@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.2]
+
+### Security
+
+- Use a restricted Claude Code invocation for assessment and availability
+  calls. Pass assessment prompts through standard input.
+- Bind OpenAI, Gemini, and DashScope REST authorization to the original
+  request.
+- Build release artifacts in a fresh environment from hash-locked wheels
+  and document provider data handling.
+
 ## [1.3.1]
 
 ### Fixed

@@ -22,9 +22,11 @@ directly to the selected backend and does not operate a relay.
 
 - Automatic selection probes Claude Code first. Claude Code uses its
   configured authentication and provider, which can process input remotely.
-  With `ANTHROPIC_API_KEY`, assessment calls use Claude Code's bare mode.
-  Subscription-authenticated runs can load Claude Code configuration and
-  hooks. Managed configuration follows the organization's policy.
+  Rubric sends prompts through standard input and asks Claude Code to disable
+  tools, user-configured MCP, slash commands, and local session persistence.
+  With `ANTHROPIC_API_KEY`, it also requests bare mode. Contextual mode can load
+  configuration and run hooks. Managed configuration, including MCP, follows
+  the organization's policy.
 - For a local assessment, explicitly select `ollama-local` with a trusted
   loopback Ollama service and a locally installed model. Check the Ollama
   service's model, network and logging settings before processing sensitive
