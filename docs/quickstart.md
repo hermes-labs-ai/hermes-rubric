@@ -20,7 +20,7 @@ Run from the root of a checkout of this repository.
   printf 'Reports will be saved in %s\n' "$report_dir"
   python3 -m venv "$report_dir/.venv"
   . "$report_dir/.venv/bin/activate"
-  python -m pip install hermes-rubric==1.3.1
+  python -m pip install hermes-rubric==1.3.2
   for control in complete below partial; do
     hermes-rubric render "examples/junit/fixtures/$control.json" --out "$report_dir/$control.md"
   done
@@ -49,28 +49,27 @@ below to score a new target with a model backend.
 ## Install
 
 ```bash
-pip install hermes-rubric==1.3.1
+pip install hermes-rubric==1.3.2
 hermes-rubric --version
 ```
 
 The pin is the release this page was verified against; drop it to take the
-latest. `--version` prints `hermes-rubric 1.3.1` — the string is built from
+latest. `--version` prints `hermes-rubric 1.3.2` — the string is built from
 `__version__` in `src/hermes_rubric/__init__.py` — and proves the install. It
 does not exercise an assessment. The scoring recipe below uses a backend call.
 
 ## Pick a backend explicitly
 
-Scoring needs a model backend. Automatic selection prefers an authenticated
-Claude Code CLI, then a running local Ollama; cloud backends are never
-auto-selected — see `detect()` in `src/hermes_rubric/backends.py`, which
-returns only those two. Pass `--backend` (or `backend=`) anyway, so a recipe you paste
-into CI cannot silently pick a different backend, transmit your target
-somewhere you did not intend, or spend money.
+Scoring needs a model backend. Automatic selection tries authenticated Claude
+Code first and then a running local Ollama. Claude Code can process your input
+remotely through its configured provider. Pass `--backend` (or `backend=`)
+to choose where a copied recipe sends data and which provider may bill you.
+See the [backend guide](BACKENDS.md).
 
 | Backend | Prerequisite | Where the target goes |
 |---|---|---|
-| `ollama-local` | `ollama serve` running on `localhost:11434` with one of `qwen3.5:9b`, `gemma3:12b`, `gemma3:4b`, `mistral:7b`, `qwen3.5:4b` pulled — port and model list from `_OLLAMA_DEFAULT_MODEL` / `_OLLAMA_FALLBACK_MODELS` and `_ollama_model()` in `src/hermes_rubric/backends.py` | stays on your machine |
-| `claude-cli` | `claude` on `PATH` and already signed in | Anthropic |
+| `ollama-local` | `ollama serve` running on `localhost:11434` with one of `qwen3.5:9b`, `gemma3:12b`, `gemma3:4b`, `mistral:7b`, `qwen3.5:4b` pulled — port and model list from `_OLLAMA_DEFAULT_MODEL` / `_OLLAMA_FALLBACK_MODELS` and `_ollama_model()` in `src/hermes_rubric/backends.py` | local Ollama service with local model and network configuration |
+| `claude-cli` | Authenticated Claude Code on `PATH` with the documented flags | configured Claude Code provider |
 | `openai-sdk` | `pip install "hermes-rubric[openai]"` and `OPENAI_API_KEY` set | OpenAI |
 
 Choose an available backend to score a new target. You can use the

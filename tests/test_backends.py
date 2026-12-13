@@ -51,6 +51,72 @@ def test_call_routes_to_correct_backend():
     assert result == "response text"
 
 
+@pytest.mark.parametrize("api_key", [None, "test-key"])
+def test_claude_assessment_and_probe_use_same_restricted_command(monkeypatch, api_key):
+    from hermes_rubric import backends
+
+    if api_key:
+        monkeypatch.setenv("ANTHROPIC_API_KEY", api_key)
+    else:
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("HERMES_RUBRIC_CLAUDE_MODEL", "test-model")
+
+    with patch("shutil.which", return_value="/usr/bin/claude"):
+        with patch("subprocess.run", return_value=MagicMock(returncode=0, stdout="pong")) as run:
+            assert backends.detect() == "claude-cli"
+            assert backends.get_backend("claude-cli").availability()
+            assert backends.call("assessment input", backend="claude-cli") == "pong"
+
+    for invocation, message in zip(run.call_args_list, ("ping", "ping", "assessment input"), strict=True):
+        command = invocation.args[0]
+        assert message not in command
+        assert invocation.kwargs["input"] == message
+        assert command[command.index("--tools") + 1] == ""
+        assert command[command.index("--disallowed-tools") + 1] == "*"
+        assert "--strict-mcp-config" in command
+        assert "--no-session-persistence" in command
+        assert ("--bare" in command) is bool(api_key)
+        if message == "ping":
+            assert "--model" not in command
+        else:
+            assert command[command.index("--model") + 1] == "test-model"
+
+
+def test_claude_flag_rejection_keeps_explicit_assessment_on_its_selected_backend():
+    from hermes_rubric import backends
+
+    rejected = MagicMock(returncode=2, stderr="Unsupported option", stdout="")
+    with patch("shutil.which", return_value="/usr/bin/cli"):
+        with patch("subprocess.run", return_value=rejected) as run:
+            with patch("urllib.request.urlopen", return_value=MagicMock(status=200)) as urlopen:
+                assert backends.detect() == "ollama-local"
+                with pytest.raises(RuntimeError, match=r"claude --print failed \(exit 2\)"):
+                    backends.call("assessment input", backend="claude-cli")
+
+    assert run.call_count == 2
+    urlopen.assert_called_once_with("http://localhost:11434/api/tags", timeout=5)
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [("dashscope-qwen", "DASHSCOPE_API_KEY"), ("google-gemini", "GEMINI_API_KEY"), ("openai", "OPENAI_API_KEY")],
+)
+def test_rest_backend_authorization_is_bound_to_original_request(monkeypatch, name, key):
+    from hermes_rubric import backends
+
+    monkeypatch.setenv(key, "test-key")
+    monkeypatch.setattr(backends, "_gemini_last_call_t", [0.0])
+    with patch("urllib.request.urlopen") as urlopen:
+        urlopen.return_value.__enter__.return_value.read.return_value = (
+            b'{"choices":[{"message":{"content":"result"}}]}'
+        )
+        assert backends.call("assessment input", backend=name) == "result"
+
+    request = urlopen.call_args.args[0]
+    assert request.get_header("Authorization") == "Bearer test-key"
+    assert "Authorization" not in request.headers
+
+
 def test_call_ollama_backend():
     """call() routes to ollama when specified."""
     from hermes_rubric import backends
