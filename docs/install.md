@@ -3,7 +3,8 @@
 ## Requirements
 
 - Python 3.10+
-- To score a new assessment locally: authenticated Claude Code (`claude` CLI) or Ollama with a capable model
+- For automatic backend selection, use authenticated Claude Code (`claude` CLI)
+  or Ollama with a capable model.
 
 ## Install from PyPI
 
@@ -17,6 +18,23 @@ pip install hermes-rubric
 hermes-rubric --version
 # hermes-rubric 1.3.1
 ```
+
+Verify the origin of the exact release file before installing it. For example,
+to check the 1.3.1 wheel:
+
+```bash
+uvx --from pypi-attestations==0.0.32 pypi-attestations verify pypi \
+  --repository https://github.com/hermes-labs-ai/hermes-rubric \
+  pypi:hermes_rubric-1.3.1-py3-none-any.whl
+```
+
+The verifier checks the exact file against its PyPI Trusted Publisher
+attestation. The repository's CycloneDX SBOM describes its declared
+base dependency. Resolve and audit the dependencies in your own environment,
+including any extras you install.
+[PyPI files](https://pypi.org/project/hermes-rubric/#files) ·
+[PyPI attestation verification](https://docs.pypi.org/attestations/consuming-attestations/) ·
+[Declared dependency SBOM](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/sbom.cdx.json)
 
 ## Backends
 
@@ -67,4 +85,7 @@ pip install --upgrade hermes-rubric
 
 ## What gets installed
 
-The `hermes-rubric` CLI command and the `hermes_rubric` Python library. The default Claude Code and Ollama paths require no API key; optional cloud backends use their provider credentials. Hermes Rubric sends no telemetry of its own.
+The package installs the `hermes-rubric` CLI and the `hermes_rubric` Python library.
+Claude Code uses its configured authentication and can process data remotely.
+Explicitly select `ollama-local` with a local model when processing must stay
+local. Read the [backend guide](BACKENDS.md) before passing sensitive input.
