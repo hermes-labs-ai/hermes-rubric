@@ -16,6 +16,34 @@ Freeze an oracle before the comparison. Bind each expectation to server, version
 
 The report records hashes of canonical JSON, coverage counts and per-case observations. Compare with the original traces and oracles using the server, version and task key. A null value means unmeasured. A well-formed report can contain failed checks. The command fails for invalid inputs. Decide release thresholds outside the instrument.
 
+## Check which results the client actually validates
+
+A successful SDK call can hide a missing or malformed result. Before treating a client transcript as evidence of server quality, vary the position of a tool in a paginated catalog. Keep the response fixed across discovery steps.
+
+[Python replay](../examples/mcp/pages.py) and [TypeScript SDK replay](../examples/mcp/pages.mjs) reuse the temperature reading and humidity tool from the trace above. Each adds an output schema requiring a numeric `celsius` field. Text stays the same while structured content contains a number, is absent, or contains a string. Both scripts substitute replies at the SDK request boundary. They exercise the real client cache and validation logic without testing transport or server conformance.
+
+Run from the checkout with Node.js, npm and uv. Installation needs network access. The replays use no credentials or live services.
+
+```sh
+replay=$(mktemp -d)
+cp examples/mcp/pages.py examples/mcp/pages.mjs examples/mcp/traces.json "$replay/"
+(
+  cd "$replay" || exit 1
+  npm install --ignore-scripts --no-audit --no-fund @modelcontextprotocol/sdk@1.32.2 &&
+  node pages.mjs &&
+  uv run --no-project --python 3.12 --with mcp==2.3.0 python pages.py
+)
+```
+
+| Replay | Temperature position | Missing or string-valued result | Numeric control |
+| --- | --- | --- | --- |
+| TypeScript SDK 1.32.2 | First page | Rejected after listing that page, accepted after listing the next | Accepted throughout |
+| Python SDK 2.3.0 | Second page | Accepted with a warning on a cold call, rejected after explicitly listing both pages | Accepted throughout |
+
+In Python the automatic lookup stops before the page containing the tool. In TypeScript each page replaces the cached validators. These observations are specific to the pinned clients. Read the printed verdicts even when both scripts exit successfully.
+
+For evidence collection, retain the catalog across pages until `nextCursor` is absent. Preserve the raw reply before client conversion. Add an oracle assertion on `["structuredContent", "celsius"]` with `equals` set to the number `17` for this fixture. If a collector lost the entire reply, record the gap separately from a captured response missing the expected field.
+
 ## Test selection and paired utility
 
 Use [the example suite](../examples/mcp/suite.json) as a template. Write prompts without tool names, server names or solution clues. Include nearest-neighbor distractors as well as requests no tool can satisfy. Use a null task for the latter. Choose the answer type and exact acceptable arguments in advance. Prefer tasks with an objective outcome.
