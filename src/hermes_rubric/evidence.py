@@ -1,6 +1,5 @@
 """Stage 2: collect per-dimension evidence with explicit hedge annotation."""
 
-import json
 import posixpath
 import re
 import sys
@@ -8,6 +7,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from . import backends
+from ._replies import decode_reply
 
 
 class BatchParseError(ValueError):
@@ -333,47 +333,64 @@ def _collect_batched(
     return [_normalize_evidence(by_id[dim["id"]], dim, pointer_sections) for dim in dims]
 
 
+def _validate_evidence_reply(ev: Any) -> None:
+    """Validate field types before interpreting claims or checking sources."""
+    if not isinstance(ev, dict) or not isinstance(ev.get("evidence_found"), bool):
+        raise ValueError("Expected an evidence object with a boolean evidence_found")
+    if "hedge" in ev and not isinstance(ev["hedge"], bool):
+        raise ValueError("Expected a boolean hedge")
+    if "confidence" in ev and ev["confidence"] not in ("low", "medium", "high"):
+        raise ValueError("Expected low, medium or high confidence")
+    if "evidence_summary" in ev and not isinstance(ev["evidence_summary"], str):
+        raise ValueError("Expected text for evidence_summary")
+    citations = ev.get("citations")
+    if citations is None:
+        return
+    if not isinstance(citations, list):
+        raise ValueError("Expected an array of citations")
+    for citation in citations:
+        if not isinstance(citation, dict):
+            raise ValueError("Expected a citation object")
+        for key in ("quote", "evidence_id"):
+            if key in citation and not isinstance(citation[key], str):
+                raise ValueError(f"Expected text for citation {key}")
+
+
 def _normalize_evidence(
     ev: dict[str, Any], dim: dict[str, Any], pointer_sections: dict[str, _Section]
 ) -> dict[str, Any]:
     """Bind evidence to the requested dimension and validated source sections."""
     ev["dim_id"] = dim["id"]
-    if ev.get("confidence") == "low":
-        ev["hedge"] = True
 
     allowed = dim.get("allowed_source_classes")
     citations = ev.get("citations") or []
     accepted_citations = []
     for c in citations:
-        if isinstance(c, dict):
-            pointer_id = c.get("evidence_id")
-            pointer = pointer_sections.get(pointer_id) if isinstance(pointer_id, str) else None
-            quote = c.get("quote")
-            if not pointer or not isinstance(quote, str) or not quote.strip():
-                continue
-            if _normalize_whitespace(quote) not in _normalize_whitespace(pointer.text):
-                continue
-            if allowed and pointer.source_class not in allowed:
-                continue
-            c["location"] = pointer.location
-            c["source_class"] = pointer.source_class
-            accepted_citations.append(c)
-    if allowed:
-        # A free-form summary may still paraphrase discarded sources.
-        if accepted_citations:
-            if len(accepted_citations) != len(citations):
-                # The original confidence covered a different set of evidence.
-                ev["confidence"] = "low"
-                ev["hedge"] = True
+        pointer = pointer_sections.get(c.get("evidence_id"))
+        quote = c.get("quote", "")
+        if not pointer or not quote.strip():
+            continue
+        if _normalize_whitespace(quote) not in _normalize_whitespace(pointer.text):
+            continue
+        if allowed and pointer.source_class not in allowed:
+            continue
+        c["location"] = pointer.location
+        c["source_class"] = pointer.source_class
+        accepted_citations.append(c)
+
+    # A summary and confidence may rely on a discarded source.
+    filtered = len(accepted_citations) != len(citations)
+    if accepted_citations:
+        if allowed or filtered:
             ev["evidence_summary"] = "Evaluate only the accepted citations below."
-        else:
-            ev["evidence_summary"] = (
-                f"No accepted citation from the allowed sources ({', '.join(allowed)}) "
-                "in the visible material."
-            )
-    if not accepted_citations and (allowed or citations or ev.get("evidence_found")):
+        if filtered or (ev["evidence_found"] and "confidence" not in ev):
+            ev["confidence"] = "low"
+    elif allowed or citations or ev["evidence_found"]:
+        sources = f" from the allowed sources ({', '.join(allowed)})" if allowed else ""
+        ev["evidence_summary"] = f"No accepted citation{sources} in the visible material."
         ev["evidence_found"] = False
         ev["confidence"] = "low"
+    if ev.get("confidence") == "low":
         ev["hedge"] = True
     ev["citations"] = accepted_citations
     ev["source_class_mix"] = _source_class_mix(accepted_citations)
@@ -388,22 +405,16 @@ def _normalize_whitespace(text: str) -> str:
 
 def _extract_json_array(text: str, expected_dim_ids: set[str]) -> list[dict[str, Any]]:
     """Require one response per requested dimension, dropping unrelated extras."""
-    text = text.strip()
-    arr = None
     try:
-        arr = json.loads(text)
-    except json.JSONDecodeError:
-        start = text.find("[")
-        end = text.rfind("]")
-        if start != -1 and end != -1 and end > start:
-            try:
-                arr = json.loads(text[start:end + 1])
-            except json.JSONDecodeError:
-                pass
-    if not isinstance(arr, list):
-        raise BatchParseError(f"batched response is not a JSON array: {text[:200]}")
-
-    return _match_batch_rows(arr, expected_dim_ids)
+        arr = decode_reply(text, "evidence")
+        if not isinstance(arr, list):
+            raise ValueError("Expected an array of evidence objects")
+        rows = _match_batch_rows(arr, expected_dim_ids)
+        for row in rows:
+            _validate_evidence_reply(row)
+        return rows
+    except ValueError as exc:
+        raise BatchParseError(str(exc)) from exc
 
 
 def _match_batch_rows(
@@ -438,17 +449,8 @@ def _collect_one(
     )
 
     raw = backends.call(prompt, backend=backend)
-    try:
-        ev = _extract_json(raw)
-    except ValueError:
-        ev = {
-            "dim_id": dim["id"],
-            "evidence_found": False,
-            "confidence": "low",
-            "hedge": True,
-            "citations": [],
-            "evidence_summary": f"Evidence collection failed (JSON parse error). Raw: {raw[:200]}",
-        }
+    ev = decode_reply(raw, "evidence")
+    _validate_evidence_reply(ev)
     return _normalize_evidence(ev, dim, pointer_sections)
 
 
@@ -459,22 +461,6 @@ def _source_class_mix(citations: list[dict[str, Any]]) -> dict[str, int]:
         if sc in mix:
             mix[sc] += 1
     return mix
-
-
-def _extract_json(text: str) -> dict[str, Any]:
-    text = text.strip()
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:  # noqa: silent
-        pass
-    start = text.find("{")
-    end = text.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        try:
-            return json.loads(text[start:end + 1])
-        except json.JSONDecodeError:  # noqa: silent
-            pass
-    raise ValueError(f"Cannot extract JSON from evidence response: {text[:300]}")
 
 
 def _warn_truncation(path: str, actual_bytes: int, window_bytes: int) -> None:

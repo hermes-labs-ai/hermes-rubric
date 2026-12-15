@@ -1,12 +1,10 @@
 """Stage 3: score each dimension against evidence, produce aggregate."""
 
-import json
-import math
-import re
 import sys
 from typing import Any
 
 from . import backends
+from ._replies import decode_reply
 from .evidence import (
     SOURCE_CLASS_WEIGHT,
     BatchParseError,
@@ -192,7 +190,7 @@ def _score_batched(
     raw = backends.call(prompt, backend=backend)
     expected_ids = {ev["dim_id"] for ev in evidence_list}
     try:
-        rows = _decode_score_reply(raw)
+        rows = decode_reply(raw, "score")
         if not isinstance(rows, list):
             raise ValueError("Expected a JSON array of scores")
         parsed = _match_batch_rows(rows, expected_ids)
@@ -376,7 +374,7 @@ def _score_one(
     )
 
     raw = backends.call(prompt, backend=backend)
-    result = _decode_score_reply(raw)
+    result = decode_reply(raw, "score")
     _validate_score(result, ev["dim_id"])
     return result
 
@@ -393,32 +391,3 @@ def _validate_score(row: Any, dim_id: str) -> None:
             raise ValueError(f"Expected text for {key} in dimension {dim_id!r}")
     if "hedge_applied" in row and not isinstance(row["hedge_applied"], bool):
         raise ValueError(f"Expected a boolean hedge_applied for dimension {dim_id!r}")
-
-
-def _decode_score_reply(raw: str) -> Any:
-    """Decode one JSON reply, allowing a surrounding Markdown code fence."""
-    def unique_fields(pairs):
-        obj = dict(pairs)
-        if len(obj) != len(pairs):
-            raise ValueError("Duplicate JSON field in score response")
-        return obj
-
-    def finite_number(token: str) -> float:
-        value = float(token)
-        if not math.isfinite(value):
-            raise ValueError("Non-finite number in score response")
-        return value
-
-    if not isinstance(raw, str):
-        raise ValueError("Expected a JSON score response")
-    text = raw.strip()
-    wrapped = re.fullmatch(r"(```|~~~)(?:json)?[ \t]*\r?\n(.*)\n[ \t]*\1", text, re.I | re.S)
-    if wrapped:
-        text = wrapped.group(2)
-    try:
-        return json.loads(
-            text, object_pairs_hook=unique_fields,
-            parse_constant=finite_number, parse_float=finite_number,
-        )
-    except (json.JSONDecodeError, RecursionError) as exc:
-        raise ValueError("Cannot extract JSON from score response") from exc
