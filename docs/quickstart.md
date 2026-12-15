@@ -150,9 +150,10 @@ move, so treat repeated scores as unpinned: this page does not show them to be
 identical, and does not show them to differ. The `reproducibility_note` emitted
 by `src/hermes_rubric/receipt.py` does not settle it either: it records the inputs,
 backend and rubric hash, notes that Stage-1 rubric synthesis — bypassed here —
-is not deterministic, and warns that a changed `rubric_hash` means the measuring
-stick itself moved, so scores from runs with different hashes are not directly
-comparable.
+is not deterministic, and warns that scores from different scoring rules
+are not directly comparable. A changed `rubric_hash` can also reflect the
+source label added when you reuse a generated rubric. The
+[agreement command](CLI.md#kappa) checks both embedded rubrics when available.
 
 On success the CLI writes `"$workdir/result.json"` for the reader.
 Exit `0` means the

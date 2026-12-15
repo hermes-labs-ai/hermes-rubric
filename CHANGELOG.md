@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- [Correct the batch study](experiments/batch-equiv-2026-04-25/RESULTS.md) and
+  [repeatability interpretation](evals/repeatability/INTERPRETATION.md).
+- [Agreement reports](docs/CLI.md#kappa) can return null for `mean_kappa`.
+  Callers should inspect coverage and identity before using the estimate.
+- [Aggregation](src/hermes_rubric/score.py) raises `ValueError` for empty,
+  ambiguous or incomplete score assignments. An observed zero remains valid.
+
 ## [1.3.2]
 
 ### Security

@@ -29,7 +29,7 @@ vs **OpenAI/Anthropic evals** (rate 0-10 + offline harness): adds per-dim eviden
 
 **Output:** JSON with 6 fields — `rubric`, `per_dim_scores`, `evidence_citations`, `aggregate`, `hedge_dims`, `receipt` (prompt sha256 + backend + timestamp + git SHA). Non-zero exit on stage failure; no partial output.
 
-**Anti-fabrication (mechanically enforced):** Stage 2 evidence must precede Stage 3 score — order enforced in `cli.py`, verified by `tests/test_adversarial_fabrication.py`. Empty-citation dims auto-flagged `hedge=true` and capped at score=3 (`score.py` cap logic). N=130 batched-mode equivalence proven (`aff93b3`).
+**Anti-fabrication (mechanically enforced):** Stage 2 evidence must precede Stage 3 score — order enforced in `cli.py`, verified by `tests/test_adversarial_fabrication.py`. Empty-citation dims auto-flagged `hedge=true` and capped at score=3 (`score.py` cap logic). The [study correction](experiments/batch-equiv-2026-04-25/RESULTS.md) withdraws the earlier batch equivalence claim.
 
 ## v1.0 non-goals (Does-not)
 
@@ -37,7 +37,7 @@ No generic "rate 0-10" without rubric. No score outside 0-10 scale. No closed-so
 
 ## Real-world achievability — what's already built
 
-v0.1.x on PyPI: 3-stage pipeline, CLI, 6 test files / 34 tests, 5 backends (claude-cli + `--bare`, ollama-local, dashscope-qwen-plus/turbo). Calibration set + 24-mode failure taxonomy + meta-rubric. Reproducibility receipt (prompt sha256 + backend + timestamp). 4-paper applied run + N=130 batched-mode equivalence (`aff93b3`). Hermes Seal manifest staged; CI green; ruff clean. Wrapper `~/bin/hermes-rubric-blinded` (BLIND + scope-class + intent-debias).
+v0.1.x on PyPI: 3-stage pipeline, CLI, 6 test files / 34 tests, 5 backends (claude-cli + `--bare`, ollama-local, dashscope-qwen-plus/turbo). Calibration set + 24-mode failure taxonomy + meta-rubric. Reproducibility receipt (prompt sha256 + backend + timestamp). 4-paper applied run + [batch experiment](experiments/batch-equiv-2026-04-25/RESULTS.md). Hermes Seal manifest staged; CI green; ruff clean. Wrapper `~/bin/hermes-rubric-blinded` (BLIND + scope-class + intent-debias).
 
 ## What's missing for v1.0 (flagship-grade)
 
