@@ -77,7 +77,8 @@ def synthesize(
     prompt = _SYNTH_PROMPT_TEMPLATE.format(
         intent=composed_intent,
         target_type=target_type,
-        context_summary=context_summary[:4000],
+        # Assessment has already applied the configured UTF-8 byte limit.
+        context_summary=context_summary,
         target_excerpt=target_excerpt[:_TARGET_EXCERPT_CHARS] if target_excerpt else "(target excerpt not provided — design dimensions from intent + context + target_type alone; do not request additional input)",
         target_excerpt_max=_TARGET_EXCERPT_CHARS,
     )
