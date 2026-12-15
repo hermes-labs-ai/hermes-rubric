@@ -55,8 +55,8 @@ def build_receipt(
         "reproducibility_note": (
             "Records inputs, backend, and rubric_hash. Score agreement alone cannot "
             "establish accuracy or batch equivalence. Stage-1 rubric synthesis is "
-            "not deterministic. A rubric_hash diff between runs means the measuring stick itself "
-            "changed — scores are not directly comparable."
+            "not deterministic. The rubric hash includes provenance. Compare the scoring "
+            "instructions and dimensions before interpreting differences."
         ),
     }
 

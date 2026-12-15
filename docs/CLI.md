@@ -63,7 +63,11 @@ render saved synthetic assessments.
 Computes Cohen's κ between two completed runs by matching scored dimensions
 by display name. If either run contains multiple scored dimensions with the
 same name, the command reports the ambiguous name and exits with an error.
-Conflicting target, source layout, context or rubric hashes also fail.
+Each embedded rubric must match its recorded hash when present. When both
+runs contain rubrics, the comparison ignores only the top-level
+`rubric_source` label, which changes when a generated rubric is reused.
+Otherwise it compares the available full hashes. Conflicting rubrics,
+targets, source layouts or contexts fail the comparison.
 Matching text can come from different files. When only one receipt records
 the layout, `missing_source_layout` suppresses `mean_kappa`. Two older
 files can still be compared by name with `identity.source_layout` set to

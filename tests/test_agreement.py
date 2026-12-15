@@ -2,6 +2,7 @@
 
 import io
 import json
+from pathlib import Path
 
 import pytest
 
@@ -271,3 +272,42 @@ def test_evidence_count_must_match_receipt():
     run["receipt"] = {"pipeline": {"stage_2_evidence_items": 1}}
     with pytest.raises(ValueError, match="count"):
         cohens_kappa(run, run)
+
+
+def test_generated_then_reused_rubric_checks_each_receipt_before_comparison():
+    from copy import deepcopy
+    from unittest.mock import patch
+
+    from hermes_rubric import assess, backends
+    from hermes_rubric.receipt import rubric_hash
+
+    fixture = Path(__file__).parent / "fixtures/frozen_rubric.json"
+    rubric = json.loads(fixture.read_text())
+    ids = [d["id"] for d in rubric["dimensions"]]
+    evidence = [dict(dim_id=k, evidence_found=False, citations=[]) for k in ids]
+    scores = [dict(dim_id=k, score=i % 3 + 1) for i, k in enumerate(ids)]
+    args = dict(context="task", batch=True, backend="stub")
+    replies = [rubric, evidence, scores, evidence, scores]
+    with patch.object(backends, "call", side_effect=[json.dumps(r) for r in replies]):
+        first = assess("target", intent="Check behavior", **args)
+        second = assess("target", rubric=first.rubric, **args)
+    a, b = first.to_dict(), second.to_dict()
+    assert rubric_hash(a["rubric"]) != rubric_hash(b["rubric"])
+    for left, right in ((a, b), (b, a)):
+        result = cohens_kappa(left, right)
+        assert result["identity"]["rubric"] == "matching"
+        assert result["mean_kappa"] == 1
+
+    altered = deepcopy(b)
+    altered["rubric"]["rubric_source"] = "other"
+    with pytest.raises(ValueError, match="differs from its receipt"):
+        cohens_kappa(a, altered)
+    altered["rubric"]["dimensions"][0]["allowed_source_classes"] = ["test"]
+    altered["receipt"]["pipeline"]["stage_1_rubric_hash_sha256"] = rubric_hash(altered["rubric"])
+    with pytest.raises(ValueError, match="Different rubric"):
+        cohens_kappa(a, altered)
+
+    # Without both payloads only the original hashes can be checked.
+    del b["rubric"]
+    with pytest.raises(ValueError, match="Different rubric"):
+        cohens_kappa(a, b)

@@ -129,6 +129,15 @@ def cohens_kappa(
 
     identities = {}
     first, second = _identity(run1), _identity(run2)
+    # _identity checked each full payload against its own receipt. Reusing
+    # the same rubric through assess() changes only its provenance label.
+    if "rubric" in run1 and "rubric" in run2:
+        from .receipt import rubric_hash
+
+        for run, identity in ((run1, first), (run2, second)):
+            measuring = dict(run["rubric"])
+            measuring.pop("rubric_source", None)
+            identity["rubric"] = rubric_hash(measuring)
     for field, left in first.items():
         right = second[field]
         if left and right and left != right:
