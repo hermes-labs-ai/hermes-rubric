@@ -311,3 +311,14 @@ def test_generated_then_reused_rubric_checks_each_receipt_before_comparison():
     del b["rubric"]
     with pytest.raises(ValueError, match="Different rubric"):
         cohens_kappa(a, b)
+
+
+def test_repeated_score_id_cannot_hide_behind_distinct_names():
+    run = _run({"A": 1, "B": 9})
+    for row in run["per_dim_scores"]:
+        row["dim_id"] = "missing"
+    with pytest.raises(ValueError, match="Duplicate scored dimension ID"):
+        cohens_kappa(run, run)
+    for row in run["per_dim_scores"]:
+        del row["dim_id"]
+    assert cohens_kappa(run, run)["mean_kappa"] == 1

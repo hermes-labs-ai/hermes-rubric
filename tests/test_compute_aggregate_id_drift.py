@@ -186,3 +186,12 @@ def test_large_weight_sum_has_headroom_for_rounding():
     dims = [{"id": str(i), "name": str(i), "weight": 1.057466549919009e306} for i in range(17)]
     rows = [{"dim_id": d["id"], "score": 10} for d in dims]
     assert compute_aggregate({"dimensions": dims}, rows)["aggregate"] == 10.0
+
+
+def test_repeated_unknown_id_cannot_be_split_by_name():
+    rows = [dict(dim_id="missing", dim_name=d["name"], score=7) for d in _rubric()["dimensions"]]
+    with pytest.raises(ValueError, match="Duplicate score dimension ID"):
+        compute_aggregate(_rubric(), rows)
+    for row in rows:
+        del row["dim_id"]
+    assert compute_aggregate(_rubric(), rows)["aggregate"] == 7

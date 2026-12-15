@@ -279,6 +279,7 @@ def compute_aggregate(
     # Resolve each score once. Looking up each dimension independently can
     # reuse one row twice or silently overwrite duplicate provider output.
     resolved = {}
+    supplied_ids = set()
     id_mismatch_count = 0
     for row in scores:
         if not isinstance(row, dict) or any(
@@ -286,6 +287,10 @@ def compute_aggregate(
         ):
             raise ValueError("Expected a score row with string dimension identifiers")
         key, name = row.get("dim_id"), row.get("dim_name")
+        if key is not None:
+            if key in supplied_ids:
+                raise ValueError("Duplicate score dimension ID")
+            supplied_ids.add(key)
         if key in by_id:
             if name and name != by_id[key]["name"]:
                 raise ValueError("Conflicting score ID and name")

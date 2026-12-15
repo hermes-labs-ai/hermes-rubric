@@ -27,6 +27,7 @@ def _bin_score(score: float | int) -> int:
 def _scores_by_name(run: dict[str, Any], label: str) -> dict[str, int]:
     """Extract {dim_name: binned_score} from a hermes-rubric run dict."""
     out: dict[str, int] = {}
+    supplied_ids = set()
     for entry in run.get("per_dim_scores", []):
         if not isinstance(entry, dict):
             continue
@@ -37,6 +38,13 @@ def _scores_by_name(run: dict[str, Any], label: str) -> dict[str, int]:
             continue
         if name in out:
             raise ValueError(f"Duplicate scored dimension name {name!r} in {label}.")
+        if "dim_id" in entry:
+            key = entry["dim_id"]
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError(f"Invalid scored dimension ID in {label}.")
+            if key in supplied_ids:
+                raise ValueError(f"Duplicate scored dimension ID in {label}.")
+            supplied_ids.add(key)
         value = entry["score"]
         if type(value) not in (float, int) or not 0 <= value <= 10:
             raise ValueError(f"Invalid score in {label} for {name!r}")
