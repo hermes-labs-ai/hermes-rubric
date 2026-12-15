@@ -546,3 +546,16 @@ def test_verify_rejects_missing_or_invalid_artifacts(invalid, evidence, tmp_path
     result = capsys.readouterr()
     assert not result.out and "cannot read valid JSON for followups" in result.err
     assert "private" not in result.err
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires symlinks")
+def test_verify_does_not_expose_an_unresolvable_path(evidence, tmp_path, capsys):
+    args = _verify_args(tmp_path, _saved_run(evidence, 3))
+    link = tmp_path / "private-path-loop"
+    link.symlink_to(link.name)
+    args[args.index("--traces") + 1] = str(link)
+    with pytest.raises(SystemExit, match="2"):
+        main(args)
+    result = capsys.readouterr()
+    assert not result.out and "Traceback" not in result.err
+    assert str(tmp_path) not in result.err and link.name not in result.err

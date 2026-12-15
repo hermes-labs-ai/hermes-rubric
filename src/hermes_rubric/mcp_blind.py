@@ -595,6 +595,10 @@ def main(argv: list[str] | None = None) -> int:
         paths = [
             value.resolve() for value in vars(args).values() if isinstance(value, Path)
         ]
+    except (OSError, RuntimeError):
+        # Symlink loops can fail before the role-specific JSON reader runs.
+        parser.error("cannot resolve experiment file paths")
+    try:
         _require(
             len(paths) == len(set(paths)),
             "each input and output must use a distinct path",
