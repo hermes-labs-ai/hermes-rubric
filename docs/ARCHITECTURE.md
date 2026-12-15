@@ -57,6 +57,24 @@ individual retry path for that stage, which can increase backend calls.
 
 Version 1.1 retains the UTF-8-safe prefix strategy. It does not add chunked retrieval. `CoverageReport` prevents a hidden tail or directory exclusion from silently becoming negative evidence.
 
+### When a dimension needs a particular kind of evidence
+
+In a caller-provided or pinned rubric, add `"allowed_source_classes": ["test"]`
+to a dimension that requires citations from test files. For example, the
+[Tested behavior dimension](../tests/fixtures/frozen_rubric.json) asks for
+test files. A README statement about type checking cannot satisfy that
+requirement. Leave the documentation dimension unrestricted.
+
+The field takes a nonempty list of any of `code`, `test`, `config`, `doc`,
+`readme`, and `other`. A citation may come from any listed class. The scorer
+receives only matching citations and a neutral summary. If none qualify,
+the result reports an evidence gap. Partial coverage still calls for wider
+inspection. This restriction changes the rubric hash. Synthesized rubrics
+cannot introduce it, and omitting the field preserves ordinary scoring.
+
+Use trusted file names. A source match alone cannot verify that a test ran
+or asserted the behavior in question. See the [paired controls](../tests/test_source_replay.py).
+
 ## Score stage
 
 Scoring receives the rubric and accepted evidence, not the raw target. Existing mechanical constraints remain in force:

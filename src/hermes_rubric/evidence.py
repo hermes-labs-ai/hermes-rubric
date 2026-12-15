@@ -178,7 +178,14 @@ def collect_evidence(
     via dim_id-keyed reassembly regardless of mode. ``target_window_bytes`` is
     the single Stage-2 visibility limit in both modes.
     """
-    dims = rubric.get("dimensions", [])
+    dims = []
+    for dim in rubric.get("dimensions", []):
+        if allowed := dim.get("allowed_source_classes"):
+            instructions = dim["evidence_instructions"]
+            dim = dict(dim, evidence_instructions=(
+                f"{instructions} Cite only these source classes: {', '.join(allowed)}."
+            ))
+        dims.append(dim)
     evidence_text, pointer_locations = _prepare_evidence(
         target_content, target_window_bytes, target_path, source_spans
     )
@@ -326,6 +333,7 @@ def _normalize_evidence(
     if ev.get("confidence") == "low":
         ev["hedge"] = True
 
+    allowed = dim.get("allowed_source_classes")
     citations = ev.get("citations") or []
     accepted_citations = []
     for c in citations:
@@ -337,10 +345,21 @@ def _normalize_evidence(
                 continue
             if _normalize_whitespace(quote) not in _normalize_whitespace(pointer.text):
                 continue
+            if allowed and pointer.source_class not in allowed:
+                continue
             c["location"] = pointer.location
             c["source_class"] = pointer.source_class
             accepted_citations.append(c)
-    if not accepted_citations and (citations or ev.get("evidence_found")):
+    if allowed:
+        # A free-form summary may still paraphrase discarded sources.
+        if accepted_citations:
+            ev["evidence_summary"] = "Evaluate only the accepted citations below."
+        else:
+            ev["evidence_summary"] = (
+                f"No accepted citation from the allowed sources ({', '.join(allowed)}) "
+                "in the visible material."
+            )
+    if not accepted_citations and (allowed or citations or ev.get("evidence_found")):
         ev["evidence_found"] = False
         ev["confidence"] = "low"
         ev["hedge"] = True

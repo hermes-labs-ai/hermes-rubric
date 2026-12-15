@@ -5,6 +5,7 @@ Only quotes from saved assessments are reused. Paths in receipts are never opene
 The oracle is the file we actually wrote, independent of Rubric's classifier.
 """
 
+import copy
 import json
 import re
 import sys
@@ -14,7 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
-from hermes_rubric import FeedbackPolicy, assess_path, backends
+from hermes_rubric import AssessmentError, FeedbackPolicy, assess_path, backends
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCHMARK = (
@@ -35,7 +36,7 @@ SOURCES = {
 }
 
 
-def replay(target, quote, label, *, batch, window=8000, pointer=None):
+def replay(target, quote, label, *, batch, window=8000, pointer=None, rubric=RUBRIC):
     """Freeze the judge above the caps. Read only public pointers from the prompt."""
 
     def reply(prompt, backend):
@@ -74,7 +75,7 @@ def replay(target, quote, label, *, batch, window=8000, pointer=None):
     with patch.object(backends, "call", side_effect=reply) as mock:
         result = assess_path(
             target,
-            rubric=RUBRIC,
+            rubric=rubric,
             backend="stub",
             batch=batch,
             target_window_bytes=window,
@@ -209,10 +210,98 @@ def test_directory_root_contributes_to_class(tmp_path):
     )
 
 
+@pytest.mark.parametrize("batch", [False, True])
+def test_tested_behavior_can_require_a_test_file(tmp_path, batch):
+    # This line from the README-only benchmark is a real quote, but describes
+    # type checking. It cannot substitute for the requested test file.
+    quote = "Type-safe field access with full mypy coverage"
+    rubric = copy.deepcopy(RUBRIC)
+    rubric["dimensions"][0]["allowed_source_classes"] = ["test"]
+    original = replay(BENCHMARK, quote, "test", batch=batch)
+    result = replay(BENCHMARK, quote, "test", batch=batch, rubric=rubric)
+    assert (
+        original.receipt["pipeline"]["stage_1_rubric_hash_sha256"]
+        != result.receipt["pipeline"]["stage_1_rubric_hash_sha256"]
+    )
+    assert result.evidence_citations[0]["citations"] == []
+    assert "test" in result.evidence_citations[0]["evidence_summary"]
+    assert result.per_dim_scores[0]["score"] == 3
+    assert "test" in result.per_dim_scores[0]["score_rationale"]
+    assert result.per_dim_scores[0]["evidence_drove_score"] == ""
+    assert result.feedback(POLICY).findings[0].kind == "evidence_gap"
+    assert result.evidence_citations[1:] == original.evidence_citations[1:]
+    assert result.per_dim_scores[1:] == original.per_dim_scores[1:]
+
+    (tmp_path / "test_box.py").write_text("assert box.ready")
+    control = replay(tmp_path, "assert box.ready", "readme", batch=batch, rubric=rubric)
+    assert control.per_dim_scores[0]["score"] == 9
+    assert control.evidence_citations[0]["source_class_mix"]["test"] == 1
+
+
+@pytest.mark.parametrize("invalid", ["test", [], ["typo"], None, [True]])
+def test_invalid_source_constraint_fails_before_collection(invalid):
+    rubric = copy.deepcopy(RUBRIC)
+    rubric["dimensions"][0]["allowed_source_classes"] = invalid
+    with (
+        patch.object(backends, "call") as backend,
+        pytest.raises(AssessmentError) as error,
+    ):
+        assess_path(BENCHMARK, backend="stub", rubric=rubric)
+    assert error.value.stage == "rubric"
+    backend.assert_not_called()
+
+
+def test_model_cannot_add_source_restrictions():
+    from hermes_rubric.synthesize import synthesize
+
+    proposed = copy.deepcopy(RUBRIC)
+    proposed["dimensions"][0]["allowed_source_classes"] = ["readme"]
+    with patch.object(backends, "call", return_value=json.dumps(proposed)):
+        result = synthesize("review", "context", "tool", backend="stub")
+    assert result["dimensions"] == RUBRIC["dimensions"]
+
+
+def test_source_constraint_filters_mixed_evidence_and_summary(tmp_path):
+    (tmp_path / "README.md").write_text("marketing claim")
+    (tmp_path / "test_box.py").write_text("assert box.ready")
+    rubric = copy.deepcopy(RUBRIC)
+    for dim in rubric["dimensions"]:
+        dim["allowed_source_classes"] = ["code", "test"]
+    citations = [
+        dict(evidence_id="F1:S1:E1", quote="marketing claim", source_class="test"),
+        dict(evidence_id="F2:S1:E1", quote="assert box.ready", source_class="doc"),
+    ]
+    evidence = [
+        dict(
+            dim_id=key,
+            evidence_found=True,
+            confidence="high",
+            citations=citations,
+            evidence_summary="marketing claim",
+        )
+        for key in IDS
+    ]
+    scores = [dict(dim_id=key, score=9) for key in IDS]
+    with patch.object(
+        backends, "call", side_effect=map(json.dumps, (evidence, scores))
+    ) as mock:
+        result = assess_path(tmp_path, rubric=rubric, backend="stub", batch=True)
+    score_prompt = mock.call_args.args[0]
+    assert "marketing claim" not in score_prompt
+    assert "assert box.ready" in score_prompt
+    assert observe(result) == (("test",), 9, len(IDS))
+
+
 def seeds(path):
     """Take one non-heading line from each distinct accepted quote."""
     if path == BENCHMARK:
-        return [next(line for line in path.read_text().splitlines() if line.startswith("from "))]
+        return [
+            next(
+                line
+                for line in path.read_text().splitlines()
+                if line.startswith("from ")
+            )
+        ]
     result = json.loads(path.read_text(encoding="utf-8"))
     quotes = set()
     for row in result["evidence_citations"]:

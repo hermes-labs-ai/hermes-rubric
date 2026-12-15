@@ -94,6 +94,9 @@ def _pin_dimension_identity(
     score.setdefault("score_rationale", "")
     score.setdefault("evidence_drove_score", "")
     score.setdefault("hedge_applied", False)
+    if dim.get("allowed_source_classes") and not ev.get("citations"):
+        score["score_rationale"] = ev.get("evidence_summary", "No eligible citation.")
+        score["evidence_drove_score"] = ""
     return score
 
 
