@@ -177,6 +177,7 @@ def _run_assessment(
                 f"Stage 1: loading class template {artifact_class!r} (synthesis bypassed)...",
             )
             selected_rubric = to_rubric(load_class(artifact_class))
+            _validate_rubric(selected_rubric)
         else:
             _emit(progress, "Stage 1: synthesizing rubric...")
             selected_rubric = synthesize(
