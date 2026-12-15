@@ -252,12 +252,12 @@ def test_invalid_source_constraint_fails_before_collection(invalid):
 
 
 def test_model_cannot_add_source_restrictions():
-    from hermes_rubric.synthesize import synthesize
+    from hermes_rubric import synthesize
 
     proposed = copy.deepcopy(RUBRIC)
     proposed["dimensions"][0]["allowed_source_classes"] = ["readme"]
-    with patch.object(backends, "call", return_value=json.dumps(proposed)):
-        result = synthesize("review", "context", "tool", backend="stub")
+    with patch.object(synthesize.backends, "call", return_value=json.dumps(proposed)):
+        result = synthesize.synthesize("review", "context", "tool", backend="stub")
     assert result["dimensions"] == RUBRIC["dimensions"]
 
 
