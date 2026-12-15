@@ -130,11 +130,11 @@ def test_synthesized_mode_honors_utf8_context_window(
 ):
     captured = {}
 
-    def fake_synthesize(**kwargs):
-        captured.update(kwargs)
-        return copy.deepcopy(RUBRIC)
+    def capture(prompt, **kwargs):
+        captured["prompt"] = prompt
+        return json.dumps(RUBRIC)
 
-    monkeypatch.setattr(assessment_mod, "synthesize", fake_synthesize)
+    monkeypatch.setattr(assessment_mod.backends, "call", capture)
     result = assess(
         "answer",
         intent="inspect",
@@ -143,7 +143,38 @@ def test_synthesized_mode_honors_utf8_context_window(
         backend="controlled",
     )
     assert result.aggregate == 8.0
-    assert captured["context_summary"] == "éé"
+    assert "\néé\n" in captured["prompt"]
+
+
+@pytest.mark.parametrize("from_path", [False, True])
+@pytest.mark.parametrize("limit", [None, 5001, 9201], ids=["default", "smaller", "larger"])
+def test_synthesis_prompt_uses_the_configured_context_bytes(
+    controlled_pipeline, monkeypatch, tmp_path, from_path, limit,
+):
+    prompts = []
+
+    def capture(prompt, **kwargs):
+        prompts.append(prompt)
+        return json.dumps(RUBRIC)
+
+    monkeypatch.setattr(assessment_mod.backends, "call", capture)
+    window = 8000 if limit is None else limit
+    # Leave one byte for a two-byte character so the boundary splits it.
+    visible = "a" * (window - 5) + "tail"
+    context = visible + "éoutside"
+    options = {} if limit is None else {"context_window_bytes": limit}
+
+    if from_path:
+        target = tmp_path / "answer.txt"
+        target.write_text("answer", encoding="utf-8")
+        source = tmp_path / "criteria.txt"
+        source.write_text(context, encoding="utf-8")
+        assess_path(target, intent="inspect", context_path=source, **options)
+    else:
+        assess("answer", intent="inspect", context=context, **options)
+
+    assert len(prompts) == 1
+    assert f"\n{visible}\n" in prompts[0]
 
 
 def test_rubric_sources_are_mutually_exclusive(controlled_pipeline):
