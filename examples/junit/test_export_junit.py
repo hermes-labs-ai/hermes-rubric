@@ -79,6 +79,23 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(self.run_export(f"duplicate={duplicate}").returncode, 2)
         self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
 
+    def test_exact_producer_versions_preserve_policy(self):
+        # Vary only the producer label. CI independently generates native
+        # assessments with the built wheel and the older published producer.
+        for version in ("1.2.3", "1.3.0", "1.3.1", "1.3.2", "1.3.3"):
+            with self.subTest(version=version):
+                cases = []
+                for name in ("complete", "below", "partial", "citation-gap"):
+                    result = json.loads((FIXTURES / f"{name}.json").read_bytes())
+                    result["receipt"]["tool_version"] = f"hermes-rubric {version}"
+                    source = self.folder / f"{name}.json"
+                    source.write_text(json.dumps(result))
+                    cases.append(f"{name}={source}")
+                self.assertEqual(self.run_export(*cases).returncode, 1)
+                self.assertEqual(ET.parse(self.xml).getroot().attrib, {
+                    "tests": "4", "failures": "1", "errors": "0", "skipped": "2",
+                })
+
     def test_reject_unsupported_producer_and_schema_versions(self):
         source = self.folder / "unsupported.json"
         for location, field, value in (
@@ -86,6 +103,8 @@ class ExportTests(unittest.TestCase):
             ("receipt", "receipt_version", "2.0"),
             ("receipt", "tool_version", "hermes-rubric 99.0.0"),
             ("receipt", "tool_version", "hermes-rubric 1.3.0+local"),
+            ("receipt", "tool_version", "hermes-rubric 1.3.3rc1"),
+            ("receipt", "tool_version", "hermes-rubric 1.3.3+local"),
         ):
             result = json.loads((FIXTURES / "complete.json").read_bytes())
             fields = result if location == "result" else result[location]

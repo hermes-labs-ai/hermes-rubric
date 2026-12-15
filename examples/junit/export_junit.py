@@ -22,6 +22,7 @@ SUPPORTED_TOOL_VERSIONS = (
     "hermes-rubric 1.3.0",
     "hermes-rubric 1.3.1",
     "hermes-rubric 1.3.2",
+    "hermes-rubric 1.3.3",
 )
 SOURCE_CLASSES = ("code", "test", "config", "readme", "doc", "other")
 

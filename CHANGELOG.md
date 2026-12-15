@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.3]
+
+### Fixed
+
+- Apply the no-evidence score cap to unsupported positive claims and
+  preserve low-confidence warnings for scores already within range.
+- Reject duplicate, blank, and non-string rubric dimension IDs before
+  evidence collection.
+- Honor the configured UTF-8 context window in the synthesis prompt.
+  More of a long context may now reach the selected backend.
+- Record unreadable matches in context loader coverage and fix README
+  links for readers on PyPI.
+
+See the [upgrade notes and credits](RELEASE-NOTES-v1.3.3.md) for examples,
+source changes, and guidance on comparing results.
+
 ## [1.3.2]
 
 ### Security

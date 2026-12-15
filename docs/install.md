@@ -16,16 +16,16 @@ pip install hermes-rubric
 
 ```bash
 hermes-rubric --version
-# hermes-rubric 1.3.2
+# hermes-rubric 1.3.3
 ```
 
 Verify the origin of the exact release file before installing it. For example,
-to check the 1.3.2 wheel:
+to check the 1.3.3 wheel:
 
 ```bash
 uvx --from pypi-attestations==0.0.32 pypi-attestations verify pypi \
   --repository https://github.com/hermes-labs-ai/hermes-rubric \
-  pypi:hermes_rubric-1.3.2-py3-none-any.whl
+  pypi:hermes_rubric-1.3.3-py3-none-any.whl
 ```
 
 The verifier checks the exact file against its PyPI Trusted Publisher
