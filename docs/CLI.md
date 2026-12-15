@@ -63,6 +63,13 @@ render saved synthetic assessments.
 Computes Cohen's κ between two completed runs by matching scored dimensions
 by display name. If either run contains multiple scored dimensions with the
 same name, the command reports the ambiguous name and exits with an error.
+Conflicting target, context or rubric hashes also fail. Check `identity` for unknown
+inputs in older files. The report gives `observed_agreement` and
+`matched_kappa` for the overlap. Undefined κ is JSON null, including identical
+constant scores. Incomplete overlap, unscored rows or reported partial target
+coverage also suppress `mean_kappa`. Inspect `limitations` before using the
+result. A successful command means the report was generated. It cannot
+establish correctness, independent evidence or equivalent scoring modes.
 
 ```
 hermes-rubric kappa --run1 <result_a.json> --run2 <result_b.json>

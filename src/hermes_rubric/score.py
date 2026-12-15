@@ -251,37 +251,47 @@ def compute_aggregate(
     Mismatches are surfaced via `id_mismatch_count` in the return dict
     rather than silently zeroing the aggregate.
     """
-    scores_by_id = {s["dim_id"]: s for s in scores if s.get("dim_id")}
-    scores_by_name = {s["dim_name"]: s for s in scores if s.get("dim_name")}
-    scores_by_norm_name = {
-        s.get("dim_name", "").lower().replace(" ", "_").replace("-", "_"): s
-        for s in scores if s.get("dim_name")
-    }
+    dimensions = rubric["dimensions"]
+    by_id = {d["id"]: d for d in dimensions}
+    if not dimensions or len(by_id) != len(dimensions) or len(scores) != len(dimensions):
+        raise ValueError("Need exactly one score per rubric dimension")
+
+    def normalize(name: str) -> str:
+        return name.lower().replace(" ", "_").replace("-", "_")
+
+    # Resolve each score once. Looking up each dimension independently can
+    # reuse one row twice or silently overwrite duplicate provider output.
+    resolved = {}
+    id_mismatch_count = 0
+    for row in scores:
+        key, name = row.get("dim_id"), row.get("dim_name")
+        if key in by_id:
+            if name and name != by_id[key]["name"]:
+                raise ValueError("Conflicting score ID and name")
+        else:
+            aliases = {normalize(v) for v in (key, name) if v}
+            candidates = [d["id"] for d in dimensions if normalize(d["name"]) in aliases]
+            if len(candidates) != 1:
+                raise ValueError("Unknown or ambiguous score dimension")
+            key = candidates[0]
+            id_mismatch_count += 1
+        if key in resolved:
+            raise ValueError("Duplicate score dimension")
+        if type(row["score"]) not in (int, float) or not 0 <= row["score"] <= 10:
+            raise ValueError("Invalid dimension score")
+        resolved[key] = row
 
     total_weight = 0
     weighted_sum = 0.0
     hedge_dims = []
     dim_summaries = []
-    id_mismatch_count = 0
 
-    for dim in rubric["dimensions"]:
+    for dim in dimensions:
         dim_id = dim["id"]
-        dim_name = dim.get("name", "")
         weight = dim.get("weight", 1)
-        s = scores_by_id.get(dim_id)
-        if s is None:
-            # Fallback 1: LLM put dim NAME in dim_id field
-            s = scores_by_id.get(dim_name) or scores_by_name.get(dim_name)
-            if s is not None:
-                id_mismatch_count += 1
-        if s is None:
-            # Fallback 2: case + whitespace + dash normalization
-            norm = dim_name.lower().replace(" ", "_").replace("-", "_")
-            s = scores_by_id.get(norm) or scores_by_norm_name.get(norm)
-            if s is not None:
-                id_mismatch_count += 1
-        if s is None:
-            continue
+        if type(weight) not in (int, float) or not 0 < weight < float("inf"):
+            raise ValueError("Invalid dimension weight")
+        s = resolved[dim_id]
         score = s["score"]
         weighted_sum += score * weight
         total_weight += weight
@@ -295,7 +305,7 @@ def compute_aggregate(
             "hedge": s.get("hedge_applied", False),
         })
 
-    aggregate = round(weighted_sum / total_weight, 1) if total_weight > 0 else 0.0
+    aggregate = round(weighted_sum / total_weight, 1)
     return {
         "aggregate": aggregate,
         "max_possible": 10.0,

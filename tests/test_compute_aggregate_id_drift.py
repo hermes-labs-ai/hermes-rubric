@@ -13,6 +13,8 @@ scores in [2,6]. id_mismatch_count was 7-of-7. The fallback chain
 
 from __future__ import annotations
 
+import pytest
+
 from hermes_rubric.score import compute_aggregate
 
 
@@ -106,8 +108,22 @@ def test_aggregate_with_normalized_name_drift():
     assert result["id_mismatch_count"] == 2
 
 
-def test_aggregate_zero_when_no_scores():
-    """Edge case: no scores at all → aggregate is 0.0 (the legitimate one)."""
-    result = compute_aggregate(_rubric(), [])
-    assert result["aggregate"] == 0.0
-    assert result["id_mismatch_count"] == 0
+def test_empty_is_distinct_from_zero():
+    with pytest.raises(ValueError):
+        compute_aggregate(_rubric(), [])
+    rows = [{"dim_id": d["id"], "score": 0} for d in _rubric()["dimensions"]]
+    assert compute_aggregate(_rubric(), rows)["aggregate"] == 0
+
+
+def test_no_reusing_one_score_for_two_dimensions():
+    rows = [{"dim_id": d["id"], "score": 7} for d in _rubric()["dimensions"]]
+    for replacement in [rows[0], dict(rows[0], dim_name="Mechanism Isolation"),
+                        {"dim_id": "absent", "score": 8}]:
+        with pytest.raises(ValueError):
+            compute_aggregate(_rubric(), [rows[0], replacement, rows[2]])
+    with pytest.raises(ValueError):
+        compute_aggregate(_rubric(), rows[1:])
+    ambiguous = _rubric()
+    ambiguous["dimensions"][0]["name"] = "mechanism-isolation"
+    with pytest.raises(ValueError):
+        compute_aggregate(ambiguous, [rows[0], {"dim_id": "mechanism_isolation", "score": 3}, rows[2]])
