@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
-from hermes_rubric import AssessmentError, FeedbackPolicy, assess_path, backends
+from hermes_rubric import AssessmentError, FeedbackPolicy, assess, assess_path, backends
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCHMARK = (
@@ -261,7 +261,8 @@ def test_model_cannot_add_source_restrictions():
     assert result["dimensions"] == RUBRIC["dimensions"]
 
 
-def test_source_constraint_filters_mixed_evidence_and_summary(tmp_path):
+@pytest.mark.parametrize("batch", [False, True])
+def test_source_constraint_filters_mixed_evidence_and_summary(tmp_path, batch):
     (tmp_path / "README.md").write_text("marketing claim")
     (tmp_path / "test_box.py").write_text("assert box.ready")
     rubric = copy.deepcopy(RUBRIC)
@@ -282,14 +283,44 @@ def test_source_constraint_filters_mixed_evidence_and_summary(tmp_path):
         for key in IDS
     ]
     scores = [dict(dim_id=key, score=9) for key in IDS]
-    with patch.object(
-        backends, "call", side_effect=map(json.dumps, (evidence, scores))
-    ) as mock:
-        result = assess_path(tmp_path, rubric=rubric, backend="stub", batch=True)
-    score_prompt = mock.call_args.args[0]
-    assert "marketing claim" not in score_prompt
-    assert "assert box.ready" in score_prompt
-    assert observe(result) == (("test",), 9, len(IDS))
+    replies = (evidence, scores) if batch else [*evidence, *scores]
+    with patch.object(backends, "call", side_effect=map(json.dumps, replies)) as mock:
+        result = assess_path(tmp_path, rubric=rubric, backend="stub", batch=batch)
+    for call in mock.call_args_list[1 if batch else len(IDS):]:
+        score_prompt = call.args[0]
+        assert "marketing claim" not in score_prompt
+        assert "assert box.ready" in score_prompt
+        assert "CONFIDENCE: low" in score_prompt
+        assert "HEDGE: True" in score_prompt
+    assert all(row["confidence"] == "low" and row["hedge"] for row in result.evidence_citations)
+    assert all(row["hedge_applied"] for row in result.per_dim_scores)
+    # Stage 3 caps low-confidence proposals at the hedge ceiling.
+    assert observe(result) == (("test",), 7, 0)
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_collector_sees_assigned_role_without_citing_the_label(tmp_path, batch):
+    rubric = copy.deepcopy(RUBRIC)
+    for dim in rubric["dimensions"]:
+        dim["allowed_source_classes"] = ["test"]
+    for name, role in [("README.md", "readme"), ("test_box.py", "test")]:
+        file = tmp_path / name
+        file.write_text("assert ready")
+        for fn, arg, opts in [(assess_path, file, {}), (assess, "assert ready", {"target_name": name})]:
+            label = f"SOURCE CLASS: {role}"
+            evidence = [
+                dict(dim_id=key, evidence_found=True, confidence="high", citations=[
+                    dict(quote=label, evidence_id="S1:E1")
+                ])
+                for key in IDS
+            ]
+            scores = [dict(dim_id=key, score=9) for key in IDS]
+            replies = (evidence, scores) if batch else [*evidence, *scores]
+            with patch.object(backends, "call", side_effect=map(json.dumps, replies)) as mock:
+                result = fn(arg, rubric=rubric, backend="stub", batch=batch, **opts)
+            for call in mock.call_args_list[:1 if batch else len(IDS)]:
+                assert f'{label}\n<SECTION id="S1:E1"' in call.args[0]
+            assert observe(result) == ((), 3, 0)
 
 
 def seeds(path):

@@ -253,8 +253,11 @@ def _prepare_evidence(
         prefix = f"F{index}:" if len(source_spans) > 1 else ""
         location = f"{span.name} — " if directory else ""
         source = str(Path(target_path) / span.name) if directory else span.name
+        source_class = classify_source(source)
+        # Identify each body without exposing the source path or adding citable text.
+        parts.append(f"SOURCE CLASS: {source_class}\n")
         parts.append(_sectionize_evidence(
-            body, prefix, location, classify_source(source), sections
+            body, prefix, location, source_class, sections
         ))
         cursor = span.end
     parts.append(excerpt[cursor:])
@@ -358,6 +361,10 @@ def _normalize_evidence(
     if allowed:
         # A free-form summary may still paraphrase discarded sources.
         if accepted_citations:
+            if len(accepted_citations) != len(citations):
+                # The original confidence covered a different set of evidence.
+                ev["confidence"] = "low"
+                ev["hedge"] = True
             ev["evidence_summary"] = "Evaluate only the accepted citations below."
         else:
             ev["evidence_summary"] = (

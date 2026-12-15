@@ -70,8 +70,10 @@ test files. A README statement about type checking cannot satisfy that
 requirement. Leave the documentation dimension unrestricted.
 
 The field takes a nonempty list of any of `code`, `test`, `config`, `doc`,
-`readme`, and `other`. A citation may come from any listed class. The scorer
-receives only matching citations and a neutral summary. If none qualify,
+`readme`, and `other`. The collector sees each file’s assigned class outside
+the citable text. The scorer receives only matching citations and a neutral
+summary. When filtering removes some citations, the remaining evidence
+receives low confidence and the scoring hedge applies. If none qualify,
 the result reports an evidence gap. Partial coverage still calls for wider
 inspection. This restriction changes the rubric hash. Synthesized rubrics
 cannot introduce it, and omitting the field preserves ordinary scoring.
