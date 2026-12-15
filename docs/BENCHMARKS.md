@@ -74,6 +74,16 @@ Each score has a full rubric + citations + per-dimension rationale in the file.
 
 [`calibration/failure-mode-taxonomy.md`](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/calibration/failure-mode-taxonomy.md) - the committed failure-mode taxonomy and its source pointers.
 
+## Recollecting evidence for the batch experiment
+
+The [batch runner](../experiments/batch-equiv-2026-04-25/runner.py) records
+a digest of the loaded text, source name and file boundaries during `freeze`.
+For a new study, pass the same fresh `--frozen-root` directory to `freeze`
+and `main_b`. Keep the source files available. Recollection stops before a
+model call if the input or its layout changed. Historical targets without
+this digest still support scoring from frozen evidence. Use a separate
+checkout for new runs to keep the historical run manifest intact.
+
 ## Known limitations
 
 - **κ measured on 5 fixture targets only.** Evidence for batch-vs-per-dim equivalence on this set, not yet a generalization claim across all domains.

@@ -31,7 +31,7 @@ from hermes_rubric.evidence import (
     collect_evidence,
     read_context,
 )
-from hermes_rubric.inputs import load_target_path
+from hermes_rubric.inputs import LoadedInput, load_target_path
 from hermes_rubric.score import (
     _BATCHED_SCORE_PROMPT_TEMPLATE,
     _SCORE_PROMPT_TEMPLATE,
@@ -122,6 +122,12 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def target_digest(target: LoadedInput) -> str:
+    """Bind the text to source roles and boundaries, including literal separators."""
+    identity = [target.evidence_name, target.source_spans, target.content]
+    return hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+
+
 def freeze_phase(targets: list[str], backend: str) -> None:
     base = frozen_dir(backend)
     base.mkdir(parents=True, exist_ok=True)
@@ -155,9 +161,10 @@ def freeze_phase(targets: list[str], backend: str) -> None:
             backend=backend,
             batch=False,
         )
-        evidence_path.write_text(json.dumps(evidence, indent=2))
         # Also stash target excerpt for sub-exp B reproduction
         (tdir / "target.txt").write_text(target.content)
+        (tdir / "target.sha256").write_text(target_digest(target))
+        evidence_path.write_text(json.dumps(evidence, indent=2))
         print(f"[freeze] {tid}: rubric={len(rubric['dimensions'])} dims, "
               f"evidence={sum(1 for e in evidence if e.get('evidence_found'))} found",
               file=sys.stderr)
@@ -246,8 +253,11 @@ def _run_score_only(tid: str, mode: str, rep: int, phase: str, backend: str) -> 
 def _run_end_to_end(tid: str, mode: str, rep: int, phase: str, backend: str) -> dict:
     rubric, _frozen_evidence, frozen_target = load_frozen(tid, backend)
     # Reconstruct source boundaries from the files, never from in-band headers.
+    digest_path = frozen_dir(backend) / tid / "target.sha256"
+    if not digest_path.is_file():
+        raise ValueError(f"{tid}: no frozen source layout. Freeze in a new --frozen-root.")
     target = load_target_path(TARGETS[tid]["target"])
-    if target.content != frozen_target:
+    if target.content != frozen_target or target_digest(target) != digest_path.read_text():
         raise ValueError(f"{tid}: current input differs from the frozen target. "
                          "Restore the original files before collecting evidence.")
     started = time.monotonic()
@@ -371,6 +381,7 @@ def run_phase(phase: str, targets: list[str], n: int, backend: str) -> None:
 
 
 def main() -> None:
+    global FROZEN_ROOT
     p = argparse.ArgumentParser()
     p.add_argument("phase", choices=["freeze", "pilot", "main_a", "main_b", "validate"])
     p.add_argument("--targets", default="all",
@@ -380,7 +391,10 @@ def main() -> None:
                    help="reps per (target, mode); defaults: pilot=3, main_a=5, main_b=3, validate=3")
     p.add_argument("--backend", default="claude-cli",
                    choices=["claude-cli", "ollama-local", "dashscope-qwen", "google-gemini", "openai"])
+    p.add_argument("--frozen-root", type=Path, default=FROZEN_ROOT,
+                   help="Directory of frozen inputs. Use a fresh path for a new study.")
     args = p.parse_args()
+    FROZEN_ROOT = args.frozen_root
 
     if args.phase == "pilot":
         targets = ["T1"]

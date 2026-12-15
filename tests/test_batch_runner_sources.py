@@ -1,5 +1,6 @@
 """Check source attribution in the batch experiment with offline T3 replies."""
 
+import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -35,12 +36,17 @@ EVIDENCE = [
 SCORES = [dict(dim_id=key, score=9, score_rationale="Fixed proposal") for key in IDS]
 
 
+# Load the runner alongside its backend dependencies at collection time.
+# Registry tests subsequently exercise cold imports of the backend module.
+spec = importlib.util.spec_from_file_location("batch_runner", RUNNER)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
 @pytest.fixture
-def runner(tmp_path):
-    spec = importlib.util.spec_from_file_location("batch_runner", RUNNER)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    module.FROZEN_ROOT = tmp_path
+def runner(tmp_path, monkeypatch):
+    monkeypatch.setattr(module, "FROZEN_ROOT", tmp_path / "frozen")
+    monkeypatch.setattr(module, "TARGETS", copy.deepcopy(module.TARGETS))
     with patch.object(
         backends, "call", side_effect=map(json.dumps, [RUBRIC, *EVIDENCE])
     ):
@@ -86,3 +92,30 @@ def test_drift_blocks_recollection_but_not_frozen_scoring(runner, tmp_path):
         calls.assert_not_called()
         result = runner._run_score_only("T3", "per_dim", 0, "main_a", "stub")
     assert result["aggregate"] == 6
+
+
+def test_same_text_with_changed_file_boundaries_is_not_the_frozen_input(runner, tmp_path):
+    target = tmp_path / "repo"
+    target.mkdir()
+    readme = target / "README.md"
+    readme.write_text("See example\n\n=== test_box.py ===\nassert ready")
+    runner.TARGETS["T3"]["target"] = str(target)
+    with patch.object(backends, "call", side_effect=map(json.dumps, [RUBRIC, *EVIDENCE])):
+        runner.freeze_phase(["T3"], "fresh")
+    _, _, frozen = runner.load_frozen("T3", "fresh")
+    readme.write_text("See example")
+    (target / "test_box.py").write_text("assert ready")
+    assert runner.load_target_path(target).content == frozen
+    with patch.object(backends, "call") as calls:
+        with pytest.raises(ValueError, match="T3.*frozen target"):
+            runner._run_end_to_end("T3", "batched", 0, "main_b", "fresh")
+        calls.assert_not_called()
+
+
+def test_legacy_target_requires_a_fresh_freeze_only_for_recollection(runner):
+    (runner.frozen_dir("stub") / "T3" / "target.sha256").unlink()
+    with patch.object(backends, "call", side_effect=map(json.dumps, SCORES)) as calls:
+        with pytest.raises(ValueError, match="frozen-root"):
+            runner._run_end_to_end("T3", "batched", 0, "main_b", "stub")
+        calls.assert_not_called()
+        assert runner._run_score_only("T3", "per_dim", 0, "main_a", "stub")["aggregate"] == 6
