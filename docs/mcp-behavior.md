@@ -77,7 +77,9 @@ The [source CLI](../src/hermes_rubric/mcp_blind.py) requires new output
 paths for all three steps. It requests owner-only access on POSIX systems
 and reserves both preparation files before writing either. If a name is
 taken, choose fresh names and keep the previous run. Wait for a successful
-exit before consuming any files. A crash can leave incomplete files behind.
+exit before consuming any files. A crash or filesystem error can leave
+incomplete files behind. If cleanup cannot verify a file’s identity, it
+leaves that path alone. Retry in a fresh directory.
 
 Keep the seed, key, original traces and suite away from participants. Review each generated packet for indirect identity clues, sensitive fields and redactions that would remove the answer. Use the optional redact list for extra literal aliases. Inspect schemas manually before use. Literal masking uses word boundaries. Embedded brand names may survive. Sanitization cannot guarantee anonymity. Blind aliases deliberately isolate descriptions and schemas from name cues. Run an additional natural-name condition before inferring behavior in a real client.
 
