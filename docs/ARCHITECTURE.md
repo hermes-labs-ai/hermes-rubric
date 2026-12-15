@@ -86,7 +86,24 @@ or asserted the behavior in question. See the [paired controls](../tests/test_so
 
 ## Score stage
 
-Scoring receives the rubric and accepted evidence, not the raw target. Existing mechanical constraints remain in force:
+The scorer receives the rubric and accepted evidence. Its
+[response contract](../src/hermes_rubric/score.py) requires an integer
+JSON token from 0 through 10. A proposal such as `8` is valid. The scorer
+rejects `"8"`, `8.0`, fractions, booleans and out-of-range values before
+applying any evidence limits. This check applies to provider replies.
+It leaves weighted averages and historical reports unchanged.
+
+Return a single JSON object or a batch array. A surrounding Markdown code
+fence is allowed. Extra prose, duplicate JSON fields and non-finite numbers
+are rejected. When present, `score_rationale` and `evidence_drove_score`
+must be strings and `hedge_applied` must be a boolean.
+
+A malformed batch triggers a fresh call for each affected dimension. If
+an individual reply fails validation, the assessment fails at the score
+stage. The [CLI regression](../tests/test_cli_score_response.py) checks
+exit status 4 and preservation of an existing output file.
+
+The following limits apply to valid proposals.
 
 - low-confidence evidence clamps a dimension to the hedge range;
 - no accepted evidence caps the score;

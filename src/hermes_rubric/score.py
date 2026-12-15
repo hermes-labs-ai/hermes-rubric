@@ -1,6 +1,8 @@
 """Stage 3: score each dimension against evidence, produce aggregate."""
 
 import json
+import math
+import re
 import sys
 from typing import Any
 
@@ -9,7 +11,7 @@ from .evidence import (
     SOURCE_CLASS_WEIGHT,
     BatchParseError,
     BatchTooLarge,
-    _extract_json_array,
+    _match_batch_rows,
 )
 
 _BATCH_PROMPT_CEILING_CHARS = 100_000
@@ -101,7 +103,7 @@ def _pin_dimension_identity(
 
 
 def _apply_clamps(s: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
-    """Apply hedge / no-evidence / self-marketing clamps. Mirrors original loop body."""
+    """Apply evidence-based limits to a validated score."""
     if ev.get("hedge"):
         s["hedge_applied"] = True
         if s["score"] < 3 or s["score"] > 7:
@@ -114,7 +116,6 @@ def _apply_clamps(s: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
         s["score"] = 6
         s["score_rationale"] += " [Score capped at 6: all citations are README/doc (self-marketing); no code/test evidence.]"
     s["citation_source_weight"] = _citation_source_weight(ev)
-    s["score"] = max(0, min(10, int(s.get("score", 3))))
     return s
 
 
@@ -190,21 +191,21 @@ def _score_batched(
 
     raw = backends.call(prompt, backend=backend)
     expected_ids = {ev["dim_id"] for ev in evidence_list}
-    parsed = _extract_json_array(raw, expected_ids)
+    try:
+        rows = _decode_score_reply(raw)
+        if not isinstance(rows, list):
+            raise ValueError("Expected a JSON array of scores")
+        parsed = _match_batch_rows(rows, expected_ids)
+        for row in parsed:
+            _validate_score(row, row["dim_id"])
+    except ValueError as exc:
+        raise BatchParseError(str(exc)) from exc
     by_id = {item["dim_id"]: item for item in parsed}
 
     scores = []
     for ev in evidence_list:
         dim = dims_by_id.get(ev["dim_id"], {})
         s = by_id[ev["dim_id"]]
-        # Fill non-identity contract fields from defaults.
-        s.setdefault("score_rationale", "")
-        s.setdefault("evidence_drove_score", "")
-        s.setdefault("hedge_applied", False)
-        try:
-            s["score"] = _coerce_score(s, ev["dim_id"])
-        except ValueError as exc:
-            raise BatchParseError(str(exc)) from exc
         s = _pin_dimension_identity(s, ev, dim)
         scores.append(_apply_clamps(s, ev))
     return scores
@@ -375,33 +376,49 @@ def _score_one(
     )
 
     raw = backends.call(prompt, backend=backend)
-    result = _extract_json(raw)
-
-    # Clamp score to valid range
-    result["score"] = max(0, min(10, _coerce_score(result, ev["dim_id"])))
+    result = _decode_score_reply(raw)
+    _validate_score(result, ev["dim_id"])
     return result
 
 
-def _coerce_score(result: Any, dim_id: str) -> int:
-    try:
-        return int(result["score"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(
-            f"Invalid or missing score in response for dimension {dim_id!r}"
-        ) from exc
+def _validate_score(row: Any, dim_id: str) -> None:
+    """Check provider fields before applying any evidence-based score caps."""
+    if not isinstance(row, dict):
+        raise ValueError(f"Expected a score object for dimension {dim_id!r}")
+    value = row.get("score")
+    if type(value) is not int or not 0 <= value <= 10:
+        raise ValueError(f"Expected an integer score from 0 to 10 for dimension {dim_id!r}")
+    for key in ("score_rationale", "evidence_drove_score"):
+        if key in row and not isinstance(row[key], str):
+            raise ValueError(f"Expected text for {key} in dimension {dim_id!r}")
+    if "hedge_applied" in row and not isinstance(row["hedge_applied"], bool):
+        raise ValueError(f"Expected a boolean hedge_applied for dimension {dim_id!r}")
 
 
-def _extract_json(text: str) -> dict[str, Any]:
-    text = text.strip()
+def _decode_score_reply(raw: str) -> Any:
+    """Decode one JSON reply, allowing a surrounding Markdown code fence."""
+    def unique_fields(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Duplicate JSON field in score response")
+        return obj
+
+    def finite_number(token: str) -> float:
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("Non-finite number in score response")
+        return value
+
+    if not isinstance(raw, str):
+        raise ValueError("Expected a JSON score response")
+    text = raw.strip()
+    wrapped = re.fullmatch(r"(```|~~~)(?:json)?[ \t]*\r?\n(.*)\n[ \t]*\1", text, re.I | re.S)
+    if wrapped:
+        text = wrapped.group(2)
     try:
-        return json.loads(text)
-    except json.JSONDecodeError:  # noqa: silent
-        pass
-    start = text.find("{")
-    end = text.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        try:
-            return json.loads(text[start:end + 1])
-        except json.JSONDecodeError:  # noqa: silent
-            pass
-    raise ValueError(f"Cannot extract JSON from score response: {text[:300]}")
+        return json.loads(
+            text, object_pairs_hook=unique_fields,
+            parse_constant=finite_number, parse_float=finite_number,
+        )
+    except (json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("Cannot extract JSON from score response") from exc

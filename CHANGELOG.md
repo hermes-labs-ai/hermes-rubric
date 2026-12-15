@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Scoring](docs/ARCHITECTURE.md#score-stage) now requires integer JSON
+  scores from providers. Invalid batches retry per dimension. Invalid
+  individual replies fail scoring instead of entering the aggregate.
+
 - [Correct the batch study](experiments/batch-equiv-2026-04-25/RESULTS.md) and
   [repeatability interpretation](evals/repeatability/INTERPRETATION.md).
 - [Agreement reports](docs/CLI.md#kappa) can return null for `mean_kappa`.
