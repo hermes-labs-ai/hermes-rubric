@@ -5,6 +5,7 @@ import json
 import os
 import sys
 from contextlib import ExitStack, contextmanager, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from typing import get_args
 
@@ -35,14 +36,24 @@ def _backend_diagnostics(*, console=False):
                 ))
                 os.dup2(destination, 1)
             else:
-                # Embedded callers retain their streams and descriptor flags.
+                # Defer JSON until the caller's descriptor has been restored.
+                output = StringIO()
                 stack.callback(os.close, saved)
                 inheritable = os.get_inheritable(1)
+                # Python's flush doesn't drain C stdio. Flush on both sides of
+                # the handoff so existing caller output keeps its destination.
+                import ctypes
+                fflush = ctypes.CDLL("ucrtbase" if os.name == "nt" else None).fflush
+                fflush.argtypes = [ctypes.c_void_p]
+                fflush(None)
                 os.dup2(destination, 1)
                 stack.callback(os.dup2, saved, 1, inheritable=inheritable)
+                stack.callback(fflush, None)
                 stack.callback(stdout.flush)
         with redirect_stdout(sys.stderr):
             yield output
+    if not console and stdout is not None:
+        stdout.write(output.getvalue())
 
 
 def console_main() -> None:
@@ -160,6 +171,20 @@ def main(*, _console=False) -> None:
         if args.verbose:
             print(f"[hermes-rubric] {msg}", file=sys.stderr)
 
+    # Resolve stdout aliases while fd 1 still names the original destination.
+    # Opening /dev/stdout after redirection would put the report in the logs.
+    out_path = Path(args.out).expanduser() if args.out else None
+    to_stdout = False
+    if out_path is not None and os.name == "posix":
+        for alias in ("/dev/stdout", "/dev/fd/1", "/proc/self/fd/1"):
+            try:
+                if out_path.samefile(alias):
+                    to_stdout = True
+                    break
+            except OSError:
+                # The output path or device may not exist yet.
+                continue
+
     with _backend_diagnostics(console=_console) as output:
         # Resolve explicit plugin names before reading the target. Automatic
         # selection stays limited to the two existing local backends.
@@ -203,8 +228,9 @@ def main(*, _console=False) -> None:
             sys.exit(4)
 
         output_json = result.to_json()
-        if args.out:
-            out_path = Path(args.out).expanduser()
+        if to_stdout:
+            output.write(output_json)
+        elif out_path is not None:
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_text(output_json)
             log(f"Output written to {out_path}")

@@ -165,3 +165,59 @@ def test_help_and_version_skip_discovery(plugins, monkeypatch, args):
     assert exc.value.code == 0
     plugins.assert_not_called()
     cli.assess_path.assert_not_called()
+
+
+@pytest.mark.parametrize("target", ["/dev/stdout", "/dev/fd/1", "file", "link"])
+def test_console_out_keeps_assessment_out_of_diagnostics(tmp_path, target):
+    if target != "file" and not Path("/dev/stdout" if target == "link" else target).exists():
+        pytest.skip("needs stdout device paths")
+    path = tmp_path / target
+    if target == "link":
+        path.symlink_to("/dev/stdout")
+    script = """
+from types import SimpleNamespace
+from hermes_rubric import cli
+
+def assess(*args, **kwargs):
+    print("provider diagnostic")
+    return SimpleNamespace(to_json=lambda: '{"result":"private"}')
+
+cli.assess_path = assess
+cli.console_main()
+"""
+    result = subprocess.run(
+        [sys.executable, "-E", "-s", "-B", "-c", script, "--target", "sample.md",
+         "--artifact-class", "repo-readme", "--out", str(path)],
+        cwd=Path(cli.__file__).resolve().parents[1],
+        capture_output=True, text=True, check=True, timeout=10,
+    )
+    assert result.stderr.strip() == "provider diagnostic"
+    if target == "file":
+        assert not result.stdout
+        assert path.read_text() == '{"result":"private"}'
+    else:
+        assert result.stdout == '{"result":"private"}'
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX libc stdout")
+def test_embedded_json_follows_restoration():
+    script = """
+import ctypes
+from hermes_rubric import cli
+
+def noisy_listing():
+    ctypes.CDLL(None).puts(b"buffered diagnostic")
+    return ["synthetic"]
+
+cli.backends.list_backends = noisy_listing
+cli.main()
+ctypes.CDLL(None).fflush(None)
+print("caller")
+"""
+    result = subprocess.run(
+        [sys.executable, "-E", "-s", "-B", "-c", script, "backends"],
+        cwd=Path(cli.__file__).resolve().parents[1],
+        capture_output=True, text=True, check=True, timeout=10,
+    )
+    assert result.stdout.splitlines() == ['["synthetic"]', "caller"]
+    assert result.stderr.splitlines() == ["buffered diagnostic"]
