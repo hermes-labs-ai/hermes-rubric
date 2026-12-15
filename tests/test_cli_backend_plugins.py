@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from typing import get_args
 from unittest.mock import Mock
@@ -112,6 +113,31 @@ def test_inherited_stdout_keeps_cli_json_clean(plugins, monkeypatch, capfd, comm
     assert json.loads(captured.out) == expected
     assert "native diagnostic" in captured.err
     assert "child diagnostic" in captured.err
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX libc stdout")
+def test_console_json_survives_buffered_and_shutdown_diagnostics():
+    script = """
+import atexit
+import ctypes
+from hermes_rubric import cli
+
+def noisy_listing():
+    ctypes.CDLL(None).puts(b"buffered diagnostic")
+    atexit.register(print, "shutdown diagnostic")
+    return ["synthetic"]
+
+cli.backends.list_backends = noisy_listing
+getattr(cli, "console_main", cli.main)()
+"""
+    result = subprocess.run(
+        [sys.executable, "-E", "-s", "-B", "-c", script, "backends"],
+        cwd=Path(cli.__file__).resolve().parents[1],
+        capture_output=True, text=True, check=True, timeout=10,
+    )
+    assert json.loads(result.stdout) == ["synthetic"]
+    assert "buffered diagnostic" in result.stderr.splitlines()
+    assert "shutdown diagnostic" in result.stderr.splitlines()
 
 
 @pytest.mark.parametrize("name", ["unknown", "", "package-alias"])

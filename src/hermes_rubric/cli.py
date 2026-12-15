@@ -16,35 +16,41 @@ from .synthesize import load_pinned
 
 
 @contextmanager
-def _backend_diagnostics():
-    """Keep Python prints and inherited subprocess output off the CLI JSON stream."""
-    # redirect_stdout handles Python streams (including test captures), but a
-    # provider CLI inherits descriptor 1. Restore both even on assessment errors.
+def _backend_diagnostics(*, console=False):
+    """Yield the JSON destination while providers and their children use stderr."""
     stdout = sys.stdout
     with ExitStack() as stack:
+        output = stdout
         if stdout is not None:
             stdout.flush()
-            inheritable = os.get_inheritable(1)
-            # With stderr closed, discard diagnostics instead of leaking them
-            # into the result or duplicating stdout back onto itself.
             destination = 2
             if sys.stderr is None:
                 destination = stack.enter_context(open(os.devnull, "wb")).fileno()
             saved = os.dup(1)
-            stack.callback(os.close, saved)
-            os.dup2(destination, 1)
-            stack.callback(os.dup2, saved, 1, inheritable=inheritable)
-            stack.callback(stdout.flush)
+            if console:
+                # The CLI owns this process. Keep fd 1 redirected through exit
+                # so buffered native output and shutdown hooks cannot reach JSON.
+                output = stack.enter_context(os.fdopen(
+                    saved, "w", encoding=stdout.encoding, errors=stdout.errors,
+                ))
+                os.dup2(destination, 1)
+            else:
+                # Embedded callers retain their streams and descriptor flags.
+                stack.callback(os.close, saved)
+                inheritable = os.get_inheritable(1)
+                os.dup2(destination, 1)
+                stack.callback(os.dup2, saved, 1, inheritable=inheritable)
+                stack.callback(stdout.flush)
         with redirect_stdout(sys.stderr):
-            yield
+            yield output
 
 
-def _backend_names() -> list[str]:
-    with _backend_diagnostics():
-        return backends.list_backends()
+def console_main() -> None:
+    """Run in a dedicated CLI process, including python -m hermes_rubric.cli."""
+    main(_console=True)
 
 
-def main() -> None:
+def main(*, _console=False) -> None:
     # Subcommand routing. The default ("score" — no subcommand) preserves
     # the v0.1.x argv shape exactly.
     if len(sys.argv) > 1 and sys.argv[1] == "backends":
@@ -56,7 +62,8 @@ def main() -> None:
             ),
         )
         listing.parse_args(sys.argv[2:])
-        print(json.dumps(_backend_names()))
+        with _backend_diagnostics(console=_console) as output:
+            print(json.dumps(backends.list_backends()), file=output)
         return
     if len(sys.argv) > 1 and sys.argv[1] == "render":
         from . import report
@@ -149,23 +156,21 @@ def main() -> None:
         if not args.context:
             args.context = args.target  # use target as its own context for evidence collection
 
-    # Keep plugin discovery out of help, unrelated commands and implicit
-    # selection. A miss must fail before reading the target or auto-detecting.
-    if (
-        args.backend is not None
-        and args.backend not in get_args(backends.BackendName)
-        and (not args.backend or args.backend not in _backend_names())
-    ):
-        parser.error(f"unknown backend {args.backend!r}. Run 'hermes-rubric backends' to list registered names.")
-
     def log(msg: str) -> None:
         if args.verbose:
             print(f"[hermes-rubric] {msg}", file=sys.stderr)
 
-    try:
-        # Lazy plugin imports and backend calls can both print diagnostics.
-        # Reserve stdout for the final assessment across all selection modes.
-        with _backend_diagnostics():
+    with _backend_diagnostics(console=_console) as output:
+        # Resolve explicit plugin names before reading the target. Automatic
+        # selection stays limited to the two existing local backends.
+        if (
+            args.backend is not None
+            and args.backend not in get_args(backends.BackendName)
+            and (not args.backend or args.backend not in backends.list_backends())
+        ):
+            parser.error(f"unknown backend {args.backend!r}. Run 'hermes-rubric backends' to list registered names.")
+
+        try:
             result = assess_path(
                 args.target,
                 intent=args.intent,
@@ -182,30 +187,30 @@ def main() -> None:
                 _progress=log,
                 _rubric_provenance=rubric_provenance,
             )
-    except AssessmentError as exc:
-        if exc.stage in {"backend", "input"}:
-            print(f"ERROR: {exc}", file=sys.stderr)
-            sys.exit(1)
-        if exc.stage == "rubric":
-            label = "class template load" if args.artifact_class else "rubric synthesis"
-            print(f"ERROR in Stage 1 ({label}): {exc}", file=sys.stderr)
-            sys.exit(2)
-        if exc.stage == "evidence":
-            print(f"ERROR in Stage 2 (evidence collection): {exc}", file=sys.stderr)
-            sys.exit(3)
-        label = "scoring" if exc.stage == "score" else exc.stage
-        print(f"ERROR in Stage 3 ({label}): {exc}", file=sys.stderr)
-        sys.exit(4)
+        except AssessmentError as exc:
+            if exc.stage in {"backend", "input"}:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                sys.exit(1)
+            if exc.stage == "rubric":
+                label = "class template load" if args.artifact_class else "rubric synthesis"
+                print(f"ERROR in Stage 1 ({label}): {exc}", file=sys.stderr)
+                sys.exit(2)
+            if exc.stage == "evidence":
+                print(f"ERROR in Stage 2 (evidence collection): {exc}", file=sys.stderr)
+                sys.exit(3)
+            label = "scoring" if exc.stage == "score" else exc.stage
+            print(f"ERROR in Stage 3 ({label}): {exc}", file=sys.stderr)
+            sys.exit(4)
 
-    output_json = result.to_json()
-    if args.out:
-        out_path = Path(args.out).expanduser()
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(output_json)
-        log(f"Output written to {out_path}")
-    else:
-        print(output_json)
+        output_json = result.to_json()
+        if args.out:
+            out_path = Path(args.out).expanduser()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(output_json)
+            log(f"Output written to {out_path}")
+        else:
+            print(output_json, file=output)
 
 
 if __name__ == "__main__":
-    main()
+    console_main()
