@@ -13,12 +13,9 @@ Auto-detection is unchanged: only built-ins participate in `detect()` priority,
 which preserves INTENT.md's invariant that backend selection cannot be
 overridden via env vars or third-party plugins.
 
-Context-compensation: when the claude-cli backend is available and
-ANTHROPIC_API_KEY is set, we invoke it in `--bare` mode to strip hooks, LSP,
-plugin sync, auto-memory, CLAUDE.md discovery, and keychain reads, preventing
-the scoring subprocess from inheriting session context that would bias its
-judgment. If ANTHROPIC_API_KEY is not set, --bare cannot be used; we fall
-back to non-bare --print and surface that in the receipt.
+Claude Code is invoked with tools, user-configured MCP servers and session
+persistence disabled. ANTHROPIC_API_KEY additionally enables bare mode.
+Subscription-authenticated runs remain contextual, as shown in the receipt.
 """
 
 import json
@@ -168,18 +165,8 @@ def detect() -> BackendName:
     INTENT.md invariant that backend selection priority cannot be perturbed
     by env vars or third-party plugins.
     """
-    if shutil.which("claude"):
-        try:
-            r = subprocess.run(
-                ["claude", "--print", "ping"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            if r.returncode == 0:
-                return "claude-cli"
-        except (subprocess.TimeoutExpired, FileNotFoundError):  # noqa: silent
-            pass
+    if _ClaudeCLIBackend().availability():
+        return "claude-cli"
 
     if shutil.which("ollama"):
         try:
@@ -231,19 +218,28 @@ def _claude_cli_uses_bare() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
-def _call_claude_cli(prompt: str, max_tokens: int) -> str:
-    """Invoke `claude --print` with context compensation when possible."""
-    cmd = ["claude", "--print"]
-    model = os.environ.get("HERMES_RUBRIC_CLAUDE_MODEL", "claude-haiku-4-5")
-    cmd += ["--model", model]
+def _claude_cli_command(model: str | None = None) -> list[str]:
+    cmd = [
+        "claude", "--print",
+        "--tools", "",
+        "--disallowed-tools", "*",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--no-session-persistence",
+    ]
+    if model is not None:
+        cmd.extend(("--model", model))
     if _claude_cli_uses_bare():
         cmd.append("--bare")
-    else:
-        cmd.append("--exclude-dynamic-system-prompt-sections")
-    cmd.append(prompt)
+    return cmd
 
+
+def _call_claude_cli(prompt: str, max_tokens: int) -> str:
+    """Invoke Claude Code with assessment content on stdin."""
+    model = os.environ.get("HERMES_RUBRIC_CLAUDE_MODEL", "claude-haiku-4-5")
     r = subprocess.run(
-        cmd,
+        _claude_cli_command(model),
+        input=prompt,
         capture_output=True,
         text=True,
         timeout=300,
@@ -276,12 +272,10 @@ def _call_dashscope(prompt: str, max_tokens: int) -> str:
     req = urllib.request.Request(
         _DASHSCOPE_URL,
         data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
     try:
         with urllib.request.urlopen(req, timeout=300) as resp:
             data = json.loads(resp.read())
@@ -318,12 +312,10 @@ def _call_gemini(prompt: str, max_tokens: int) -> str:
     req = urllib.request.Request(
         _GEMINI_URL,
         data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
     last_err: Exception | None = None
     for attempt, backoff in enumerate([5, 15, 30, 60]):
         try:
@@ -376,12 +368,10 @@ def _call_openai(prompt: str, max_tokens: int) -> str:
     req = urllib.request.Request(
         _OPENAI_URL,
         data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
     last_err: Exception | None = None
     for attempt, backoff in enumerate([5, 15, 30, 60]):
         try:
@@ -526,11 +516,14 @@ class _ClaudeCLIBackend:
             return False
         try:
             r = subprocess.run(
-                ["claude", "--print", "ping"],
-                capture_output=True, text=True, timeout=10,
+                _claude_cli_command(),
+                input="ping",
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             return r.returncode == 0
-        except Exception:
+        except (OSError, subprocess.TimeoutExpired):
             return False
 
 
