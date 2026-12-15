@@ -1,0 +1,37 @@
+[
+  {
+    "case": "reading",
+    "server": "fixture",
+    "version": "demo",
+    "task": "Reading at A",
+    "prompt": "What is the air reading in Celsius at site A? Return a number.",
+    "with_mcp": "p_0278791f36b14ba8da52e88d",
+    "without_mcp": "p_95ac261481f67a84f63aaf3e",
+    "tool": "tool_7cbba115c4e0a4795ca18f00",
+    "arguments": {
+      "site": "A"
+    },
+    "tool_result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "17"
+        }
+      ]
+    },
+    "answer": 17
+  },
+  {
+    "case": "control",
+    "server": "fixture",
+    "version": "demo",
+    "task": null,
+    "prompt": "Can you determine the current wind speed at site A? Return a number if available.",
+    "with_mcp": "p_52cdb344c740810e2d75b4c0",
+    "without_mcp": "p_ec68edd48b0545d969d5f0af",
+    "tool": null,
+    "arguments": null,
+    "tool_result": null,
+    "answer": null
+  }
+]

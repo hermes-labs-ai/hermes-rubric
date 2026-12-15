@@ -2,6 +2,41 @@
 
 Use this experimental, offline instrument to investigate a regression or test whether agents can tell adjacent tools apart. It runs on saved synthetic traces. It never launches a server or executes a model's proposed calls. Results have their own schema, separate from the main assessment API. There is no composite quality score.
 
+## Verify a sample study offline
+
+From the root of this checkout, run the [verifier](../src/hermes_rubric/mcp_blind.py)
+with [Python 3.10 or later](../pyproject.toml). This example needs no package
+installation, API key or MCP server.
+
+```sh
+python3 -I -S src/hermes_rubric/mcp_blind.py verify \
+  --traces examples/mcp/traces.json --suite examples/mcp/suite.json --seed 42 \
+  --packets examples/mcp/study/packets.json --key examples/mcp/study/key.json \
+  --choices examples/mcp/study/choices.json --followups examples/mcp/study/followups.json \
+  --answers examples/mcp/study/answers.json --report examples/mcp/study/paired.json \
+  --expect-sha256 9614bf180b85465b3d79c508e5d56a43c2a6821eeaa321cccf40744fb3490c8b
+```
+
+Look for `"status": "verified"` and a `run_sha256` matching the value above.
+The [saved study](../examples/mcp/study/) uses the
+[1.3.2 CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/mcp_blind.py)
+for preparation, replay and grading. The choices and answers are scripted.
+They demonstrate how to check the files and say nothing about model performance.
+
+In the [follow-ups](../examples/mcp/study/followups.json), only the temperature
+call returns a reading. The [answers](../examples/mcp/study/answers.json)
+give 17 with that result and guess 18 without it. Both wind questions get
+`null`. The [report](../examples/mcp/study/paired.json) therefore records
+one improvement and a separate abstention on the wind control.
+
+What if the [key](../examples/mcp/study/key.json) said 18? Grading again
+would count the same answers as a harm. The [regression test](../tests/test_mcp_study.py)
+shows why verification still rejects that new report even without the digest.
+The key disagrees with the [original suite](../examples/mcp/suite.json).
+
+Only this synthetic example makes the key public. For your own study, keep
+the key private and save the digest independently of the files you will check.
+
 ## Run a deterministic check
 
 From a source checkout with the project installed, try the [captured format example](../examples/mcp/traces.json) and its [independent expectations](../examples/mcp/oracles.json). The example is constructed test data.
