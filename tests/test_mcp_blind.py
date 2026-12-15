@@ -559,3 +559,22 @@ def test_verify_does_not_expose_an_unresolvable_path(evidence, tmp_path, capsys)
     result = capsys.readouterr()
     assert not result.out and "Traceback" not in result.err
     assert str(tmp_path) not in result.err and link.name not in result.err
+
+
+@pytest.mark.parametrize("stage", ["prepare", "replay", "grade"])
+def test_verify_handles_recursion_after_json_loading(
+    stage, evidence, tmp_path, capsys, monkeypatch
+):
+    args = _verify_args(tmp_path, _saved_run(evidence, 3))
+
+    # A nested result may fit the JSON decoder but exhaust the Python stack
+    # during reconstruction. The depth threshold varies by interpreter.
+    def exhausted(*args):
+        raise RecursionError("private result")
+
+    monkeypatch.setattr(f"hermes_rubric.mcp_blind.{stage}", exhausted)
+    with pytest.raises(SystemExit, match="2"):
+        main(args)
+    result = capsys.readouterr()
+    assert not result.out and "nested too deeply" in result.err
+    assert "private result" not in result.err and "Traceback" not in result.err

@@ -614,6 +614,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             report = grade(_read(args.key), _read(args.choices), _read(args.answers))
             _write_outputs((args.report, report))
+    except RecursionError:
+        parser.error("experiment data nested too deeply")
     except (ExperimentError, OSError) as exc:
         parser.error(str(exc))
     return 0
