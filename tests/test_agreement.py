@@ -100,7 +100,9 @@ def test_unique_scored_names_match_across_dimension_ids():
 
     out = cohens_kappa(r1, r2)
 
-    assert out["mean_kappa"] == 1.0
+    assert out["mean_kappa"] is None
+    assert out["matched_kappa"] == 1.0
+    assert out["limitations"] == ["unscored_rows"]
     assert out["per_dimension"] == [
         {"dim_name": "Clarity", "score_run1": 6, "score_run2": 6},
         {"dim_name": "Evidence", "score_run1": 8, "score_run2": 8},
@@ -176,3 +178,60 @@ def test_kappa_cli_rejects_duplicate_names_without_writing_report(tmp_path, caps
     assert output.err == "ERROR: Duplicate scored dimension name 'Evidence' in run2.\n"
     assert output.out == ""
     assert not out_path.exists()
+
+
+def test_kappa_against_all_cross_pairings():
+    from itertools import product
+
+    for n in range(1, 5):
+        for a, b in product(product(range(3), repeat=n), repeat=2):
+            chance = sum(x == y for x in a for y in b)
+            observed = n * sum(x == y for x, y in zip(a, b))
+            expected = None if chance == n*n else (observed - chance) / (n*n - chance)
+            assert _pairwise_kappa(list(a), list(b)) == expected
+
+
+def test_perfect_observed_can_have_undefined_kappa():
+    run = _run({"A": 3, "B": 3})
+    report = cohens_kappa(run, run)
+    assert report["mean_kappa"] is report["matched_kappa"] is None
+    assert report["observed_agreement"] == 1
+    assert report["limitations"] == ["undefined_constant_marginals"]
+    assert report["identity"] == {"target": "unknown", "rubric": "unknown", "context": "unknown"}
+
+
+@pytest.mark.parametrize("bad", [-1, 11, True, float("nan"), None, "5"])
+def test_invalid_score_is_not_an_agreement(bad):
+    run = _run({"A": bad, "B": 2})
+    with pytest.raises(ValueError, match="Invalid score"):
+        cohens_kappa(run, run)
+
+
+def test_same_scores_different_inputs():
+    from copy import deepcopy
+    from hermes_rubric.receipt import rubric_hash
+
+    a = _run({"A": 8, "B": 2})
+    a["rubric"] = {"dimensions": [{"id": "dim_1", "name": "A"}, {"id": "dim_2", "name": "B"}]}
+    a["receipt"] = {"inputs": {"target_hash_sha256": "a" * 16},
+                    "pipeline": {"stage_1_rubric_hash_sha256": rubric_hash(a["rubric"])}}
+    b = deepcopy(a)
+    b["rubric"]["dimensions"][0]["weight"] = 3
+    with pytest.raises(ValueError, match="receipt"):
+        cohens_kappa(a, b)
+    b["receipt"]["pipeline"].clear()
+    with pytest.raises(ValueError, match="Different rubric"):
+        cohens_kappa(a, b)
+    b = deepcopy(a)
+    b["receipt"]["inputs"]["target_hash_sha256"] = "b" * 16
+    with pytest.raises(ValueError, match="Different target"):
+        cohens_kappa(a, b)
+    b = deepcopy(a)
+    b["evidence_citations"] = [{"dim_id": "dim_1"}] * 2
+    with pytest.raises(ValueError, match="Evidence dimensions"):
+        cohens_kappa(b, b)
+    a["coverage"] = {"status": "partial"}
+    assert cohens_kappa(a, a)["mean_kappa"] is None
+    a["per_dim_scores"].pop()
+    with pytest.raises(ValueError, match="Scored dimensions"):
+        cohens_kappa(a, a)

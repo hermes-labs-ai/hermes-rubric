@@ -20,7 +20,11 @@ Full target list at [`experiments/batch-equiv-2026-04-25/RESULTS.md`](https://gi
 
 `hermes-rubric kappa --run1 <run_a.json> --run2 <run_b.json>` measures agreement above chance between binned scores for shared dimensions in two completed runs on the same target.
 
-The [committed report](https://github.com/hermes-labs-ai/hermes-rubric/blob/3df7f8be4df10636d4c8f089f0c08d6490738897/experiments/batch-equiv-2026-04-25/RESULTS.md#cohens-%CE%BA-computed-2026-04-25-from-94-paired-runs) records a mean κ of 0.632 across 94 pairs on the five fixtures. Each pair compares batched and per-dimension scoring for the same backend, target, and repetition. The [analysis script](https://github.com/hermes-labs-ai/hermes-rubric/blob/133fda957352e275abec4b6336597c4eb43e625a/experiments/batch-equiv-2026-04-25/compute_kappa.py) matches dimension IDs within a frozen rubric and bins their scores to integer categories.
+The [correction and replay instructions](../experiments/batch-equiv-2026-04-25/RESULTS.md)
+withdraw the historical pass. Constant marginals can force perfect observed
+agreement while κ is undefined. Shared input mistakes can also yield matching
+scores. The [repeatability correction](../evals/repeatability/INTERPRETATION.md)
+shows how mixing backends created apparent within-run variability.
 
 The [experiment plan](https://github.com/hermes-labs-ai/hermes-rubric/blob/7397aee9829aaa6bf9500f47ffbf4a9c6b5092d3/experiments/batch-equiv-2026-04-25/PLAN.md#statistics) defines a separate κ gate on per-dimension hedge flags. Cross-domain κ (paper-quality vs deploy-readiness vs lead-score) is on the roadmap (see `experiments/rubric-quality-PROPOSAL.md`).
 
@@ -49,6 +53,6 @@ Each score has a full rubric + citations + per-dimension rationale in the file.
 
 ## Known limitations
 
-- **κ measured on 5 fixture targets only.** Evidence for batch-vs-per-dim equivalence on this set, not yet a generalization claim across all domains.
+- **Batch equivalence remains unestablished**, including on the original fixtures.
 - **Stage-1 rubric synthesis is not deterministic.** Same intent + context can produce slightly different dim sets. Use `--artifact-class <name>` to keep the dimension set fixed across runs.
 - **Raw paired-run JSON is not committed.** Treat the report as a historical result, not a from-clone rerun guarantee.
