@@ -220,19 +220,19 @@ def test_batched_evidence_dim_id_keyed_reassembly():
     from hermes_rubric import evidence as ev_mod
 
     rubric = _load_rubric()
-    target_text = "the target body, irrelevant to dim_id keying"
+    target_text = "q1 q2 q3 q4"
     out_of_order = [
         {"dim_id": "fr_d", "evidence_found": True, "confidence": "medium", "hedge": False,
-         "citations": [{"quote": "q4", "location": "src/x.py:1", "source_class": "code"}],
+         "citations": [{"evidence_id": "S1:E1", "quote": "q4", "location": "src/x.py:1", "source_class": "code"}],
          "evidence_summary": "s4"},
         {"dim_id": "fr_a", "evidence_found": True, "confidence": "high", "hedge": False,
-         "citations": [{"quote": "q1", "location": "tests/test_x.py:1", "source_class": "test"}],
+         "citations": [{"evidence_id": "S1:E1", "quote": "q1", "location": "tests/test_x.py:1", "source_class": "test"}],
          "evidence_summary": "s1"},
         {"dim_id": "fr_b", "evidence_found": True, "confidence": "high", "hedge": False,
-         "citations": [{"quote": "q2", "location": "src/x.py:5", "source_class": "code"}],
+         "citations": [{"evidence_id": "S1:E1", "quote": "q2", "location": "src/x.py:5", "source_class": "code"}],
          "evidence_summary": "s2"},
         {"dim_id": "fr_c", "evidence_found": True, "confidence": "high", "hedge": False,
-         "citations": [{"quote": "q3", "location": "src/x.py:9", "source_class": "code"}],
+         "citations": [{"evidence_id": "S1:E1", "quote": "q3", "location": "src/x.py:9", "source_class": "code"}],
          "evidence_summary": "s3"},
     ]
 

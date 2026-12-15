@@ -55,6 +55,20 @@ text and standalone Markdown posts, receive `other`. A logical name is a
 caller assertion. A source class describes a file role and cannot establish
 that code executed or that a quote supports a particular claim.
 
+Return one JSON object per dimension or an array for a batch. A Markdown
+code fence is optional. Extra prose, duplicate fields and non-finite numbers
+fail decoding. Each object requires a boolean `evidence_found`. When present,
+`hedge` must be a boolean, `confidence` must be `low`, `medium` or `high`, and
+`evidence_summary` must be text. Citations are objects in an array. Supply
+`quote` and `evidence_id` as strings so the collector can verify them.
+
+A malformed batch retries individually. An invalid individual reply stops
+the assessment at the evidence stage (CLI exit 3). A valid positive claim
+with absent, null, empty or entirely unsupported citations still receives
+the no-evidence cap. A grounded claim without confidence receives a low
+confidence rating. If only some citations pass, the scorer sees the
+verified quotes with a low-confidence hedge and a neutral summary.
+
 A single-dimension request owns its dimension ID. A batch must return each
 requested ID exactly once. Duplicate or missing IDs trigger the existing
 individual retry path for that stage, which can increase backend calls.
