@@ -1,10 +1,11 @@
 """Stage 2: collect per-dimension evidence with explicit hedge annotation."""
 
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from . import backends
 
@@ -22,11 +23,9 @@ _BATCH_PROMPT_CEILING_CHARS = 100_000
 
 DEFAULT_TARGET_WINDOW_BYTES = 8000
 
-# Source-class taxonomy. Higher-authority classes should outweigh marketing prose.
+# File roles are provenance hints. A test file alone cannot prove a test ran.
 SOURCE_CLASSES = ("code", "test", "config", "readme", "doc", "other")
 
-# Weight applied during scoring — README/doc prose is down-weighted because it
-# can be self-marketing. Code and tests are ground-truth.
 SOURCE_CLASS_WEIGHT = {
     "code": 1.0,
     "test": 1.0,
@@ -36,35 +35,47 @@ SOURCE_CLASS_WEIGHT = {
     "other": 0.8,
 }
 
-_README_PAT = re.compile(r"(^|/)(readme|changelog|contributing|code_of_conduct)\b", re.I)
-_DOC_PAT = re.compile(r"(^|/)(docs?/|.*\.rst$|AGENTS\.md|INTENT\.md|llms\.txt)", re.I)
-_TEST_PAT = re.compile(r"(^|/)tests?/|(?:^|[/_])test_|_test\.", re.I)
-_CODE_PAT = re.compile(r"\.(py|js|ts|go|rs|java|c|cpp|h|rb)(\b|:)", re.I)
-_CONFIG_PAT = re.compile(r"(pyproject\.toml|setup\.cfg|\.ya?ml|\.toml|\.json|Dockerfile|\.env)($|:)", re.I)
+_README_PAT = re.compile(r"^(readme|changelog|contributing|code_of_conduct)\b", re.I)
+_CODE_PAT = re.compile(r"\.(py|js|ts|go|rs|java|c|cpp|h|rb)$", re.I)
+_CONFIG_PAT = re.compile(r"(^setup\.cfg|\.ya?ml|\.toml|\.json|^Dockerfile|^\.env)$", re.I)
 _MARKDOWN_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$", re.M)
 _NUMBERED_SECTION = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+")
 
 
-def classify_source(location: str) -> str:
-    """Deterministic fallback classifier for a citation location string.
+class SourceSpan(NamedTuple):
+    """File body in the loader's joined text, in character offsets."""
+    name: str
+    start: int
+    end: int
 
-    LLM may also suggest a source_class; we always run this classifier on top
-    as a safety net so README prose can't be mis-classified as code.
-    """
+
+class _Section(NamedTuple):
+    location: str
+    text: str
+    source_class: str
+
+
+def classify_source(location: str) -> str:
+    """Classify a source path (optionally with a line number), never a heading."""
     if not location:
         return "other"
-    loc = location.strip()
-    if _TEST_PAT.search(loc):
-        return "test"
-    if _README_PAT.search(loc):
+    logical_path = re.sub(r":\d+(?:-\d+)?$", "", location.replace("\\", "/"))
+    path = Path(posixpath.normpath(logical_path).lower())
+    name = path.name
+    if _README_PAT.match(name):
         return "readme"
-    if _DOC_PAT.search(loc):
+    if (name in {"agents.md", "intent.md", "llms.txt"} or name.endswith(".rst")
+            or {"doc", "docs"}.intersection(path.parts[:-1])):
         return "doc"
-    if _CONFIG_PAT.search(loc):
+    if _CONFIG_PAT.search(name):
         return "config"
-    if _CODE_PAT.search(loc):
+    if _CODE_PAT.search(name):
+        if ({"test", "tests"}.intersection(path.parts[:-1])
+                or name.startswith("test_") or path.stem.endswith("_test")):
+            return "test"
         return "code"
     return "other"
+
 
 _EVIDENCE_PROMPT_TEMPLATE = """\
 You are an evidence collector. Your job: find observable evidence in the target content for ONE rubric dimension.
@@ -79,7 +90,7 @@ TARGET CONTENT (excerpt, may be truncated):
 ---
 
 Instructions:
-- Cite specific, observable evidence. Quote short passages (≤30 words) or reference a specific section.
+- Cite specific, observable evidence. Quote exact short passages (≤30 words).
 - If you cannot find clear evidence for this dimension, say so explicitly — do NOT invent.
 - Mark confidence as: "high" (clear direct evidence found), "medium" (indirect or partial evidence), or "low" (little or no observable evidence).
 - If confidence is "low", set hedge=true.
@@ -87,18 +98,8 @@ Instructions:
 
 Output valid JSON only. No prose before or after.
 
-Each citation MUST include a source_class tag describing WHERE the evidence came from:
-- "code"   — source code (e.g. src/*.py, functions, classes, logic)
-- "test"   — a test file that asserts behavior
-- "config" — config/manifest (pyproject.toml, yaml, json schemas, dotfiles)
-- "readme" — README/CHANGELOG/CONTRIBUTING/CODE_OF_CONDUCT
-- "doc"    — prose documentation (docs/*, *.rst, AGENTS.md, INTENT.md, llms.txt)
-- "other"  — none of the above
-
-Code and test citations are ground-truth; README and doc citations are self-description
-and may be marketing. Tag accurately — a later step down-weights README/doc evidence.
-
-Each citation MUST also include `evidence_id`, copied exactly from the enclosing
+Only quote target text inside a section. The runtime assigns the source class.
+Each citation MUST include `evidence_id`, copied exactly from the enclosing
 `<SECTION id="...">` block. The runtime, not your `location` text, resolves
 the canonical location from this ID.
 
@@ -111,7 +112,7 @@ Format:
   "confidence": "high" | "medium" | "low",
   "hedge": false,
   "citations": [
-    {{"quote": "<exact short quote or section reference>", "evidence_id": "<SECTION id>", "location": "<optional human note>", "source_class": "code|test|config|readme|doc|other"}}
+    {{"quote": "<exact short quote>", "evidence_id": "<SECTION id>", "location": "<optional human note>"}}
   ],
   "evidence_summary": "<1-2 sentence summary of what the evidence shows>"
 }}
@@ -133,14 +134,13 @@ DIMENSIONS:
 {dim_blocks}
 
 Instructions:
-- For each <DIM>, cite specific, observable evidence. Quote short passages (<=30 words) or reference a specific section.
+- For each <DIM>, cite specific, observable evidence. Quote exact short passages (<=30 words).
 - If you cannot find clear evidence for a given dimension, say so explicitly for THAT dimension — do NOT invent.
 - Mark confidence per dimension: "high" (clear direct evidence), "medium" (indirect/partial), "low" (little/none).
 - If confidence is "low", set hedge=true.
 - Do NOT score yet. Evidence collection only.
 
-Each citation MUST include source_class: "code"|"test"|"config"|"readme"|"doc"|"other".
-Code/test/config are ground-truth; README/doc may be marketing.
+Only quote target text inside a section. The runtime assigns the source class.
 Each citation MUST include `evidence_id`, copied exactly from its enclosing
 `<SECTION id="...">` block. The runtime resolves canonical locations from IDs.
 
@@ -157,7 +157,7 @@ Each element format:
   "confidence": "high" | "medium" | "low",
   "hedge": false,
   "citations": [
-    {{"quote": "<short quote or section reference>", "evidence_id": "<SECTION id>", "location": "<optional human note>", "source_class": "code|test|config|readme|doc|other"}}
+    {{"quote": "<short quote>", "evidence_id": "<SECTION id>", "location": "<optional human note>"}}
   ],
   "evidence_summary": "<1-2 sentence summary>"
 }}
@@ -171,6 +171,7 @@ def collect_evidence(
     backend: str | None = None,
     batch: bool = False,
     target_window_bytes: int = DEFAULT_TARGET_WINDOW_BYTES,
+    source_spans: tuple[SourceSpan, ...] | None = None,
 ) -> list[dict[str, Any]]:
     """Collect evidence for each rubric dimension. Returns list of evidence dicts.
 
@@ -179,16 +180,23 @@ def collect_evidence(
     via dim_id-keyed reassembly regardless of mode. ``target_window_bytes`` is
     the single Stage-2 visibility limit in both modes.
     """
-    dims = rubric.get("dimensions", [])
-    excerpt = _target_excerpt(target_content, target_window_bytes)
-    evidence_text, pointer_locations = _sectionize_evidence(excerpt)
+    dims = []
+    for dim in rubric.get("dimensions", []):
+        if allowed := dim.get("allowed_source_classes"):
+            instructions = dim["evidence_instructions"]
+            dim = dict(dim, evidence_instructions=(
+                f"{instructions} Cite only these source classes: {', '.join(allowed)}."
+            ))
+        dims.append(dim)
+    evidence_text, pointer_locations = _prepare_evidence(
+        target_content, target_window_bytes, target_path, source_spans
+    )
 
     if batch and len(dims) > 1:
         try:
             return _collect_batched(
                 dims,
                 evidence_text,
-                target_path,
                 backend,
                 pointer_locations,
             )
@@ -201,7 +209,6 @@ def collect_evidence(
         ev = _collect_one(
             dim,
             evidence_text,
-            target_path,
             backend,
             pointer_locations,
         )
@@ -217,8 +224,13 @@ def _utf8_prefix(text: str, window_bytes: int) -> tuple[str, bool]:
     return encoded[:window_bytes].decode("utf-8", errors="ignore"), True
 
 
-def _target_excerpt(target_content: str, target_window_bytes: int) -> str:
-    """Apply the configured Stage-2 byte window and disclose any invisible tail."""
+def _prepare_evidence(
+    target_content: str,
+    target_window_bytes: int,
+    target_path: str,
+    source_spans: tuple[SourceSpan, ...] | None,
+) -> tuple[str, dict[str, _Section]]:
+    """Window once, then expose pointers only for visible source characters."""
     if (
         isinstance(target_window_bytes, bool)
         or not isinstance(target_window_bytes, int)
@@ -226,57 +238,75 @@ def _target_excerpt(target_content: str, target_window_bytes: int) -> str:
     ):
         raise ValueError("target_window_bytes must be a positive integer")
     excerpt, truncated = _utf8_prefix(target_content, target_window_bytes)
+    parts: list[str] = []
+    sections: dict[str, _Section] = {}
+    directory = source_spans is not None
+    if source_spans is None:
+        source_spans = (SourceSpan(target_path, 0, len(excerpt)),)
+    cursor = 0
+    for index, span in enumerate(source_spans, 1):
+        parts.append(excerpt[cursor:span.start])
+        if span.start >= len(excerpt):
+            cursor = len(excerpt)
+            break
+        body = excerpt[span.start:span.end]
+        prefix = f"F{index}:" if len(source_spans) > 1 else ""
+        location = f"{span.name} — " if directory else ""
+        source = str(Path(target_path) / span.name) if directory else span.name
+        source_class = classify_source(source)
+        # Identify each body without exposing the source path or adding citable text.
+        parts.append(f"SOURCE CLASS: {source_class}\n")
+        parts.append(_sectionize_evidence(
+            body, prefix, location, source_class, sections
+        ))
+        cursor = span.end
+    parts.append(excerpt[cursor:])
     if truncated:
-        excerpt += (
+        parts.append(
             f"\n[... truncated at configured target window "
             f"{target_window_bytes} bytes of {len(target_content.encode('utf-8'))} total ...]"
         )
-    return excerpt
+    return "".join(parts), sections
 
 
-def _sectionize_evidence(text: str) -> tuple[str, dict[str, tuple[str, str]]]:
-    """Preserve all Stage-2 text while adding deterministic Markdown pointers."""
+def _sectionize_evidence(
+    text: str, prefix: str, location: str, source_class: str, sections: dict[str, _Section]
+) -> str:
+    """Scope Markdown pointers to a single source, even across repeated titles."""
     headings = list(_MARKDOWN_HEADING.finditer(text))
-    if not headings:
-        pointer_id = "S1:E1"
-        return (
-            f'<SECTION id="{pointer_id}" title="Whole document">\n{text}\n</SECTION>',
-            {pointer_id: (f"{pointer_id} — Whole document", text)},
-        )
-
     parts: list[str] = []
-    sections: dict[str, tuple[str, str]] = {}
-    if headings[0].start() > 0:
-        pointer_id = "S0:E1"
-        parts.append(
-            f'<SECTION id="{pointer_id}" title="Preamble">\n'
-            f'{text[:headings[0].start()]}\n</SECTION>'
-        )
-        sections[pointer_id] = (f"{pointer_id} — Preamble", text[:headings[0].start()])
+
+    def add(key: str, title: str, body: str) -> None:
+        pointer = prefix + key
+        parts.append(f'<SECTION id="{pointer}" title="{title}">\n{body}\n</SECTION>')
+        sections[pointer] = _Section(f"{location}{pointer} — {title}", body, source_class)
+
+    if not headings:
+        add("S1:E1", "Whole document", text)
+    elif headings[0].start() > 0:
+        add("S0:E1", "Preamble", text[:headings[0].start()])
 
     for ordinal, heading in enumerate(headings, start=1):
         title = heading.group(2).strip()
         match = _NUMBERED_SECTION.match(title)
-        section_key = f"S{match.group(1)}" if match else f"S{ordinal}"
-        pointer_id = f"{section_key}:E1"
-        if pointer_id in sections:
-            pointer_id = f"{section_key}:E{ordinal}"
+        key = f"S{match.group(1)}" if match else f"S{ordinal}"
+        pointer_id = f"{key}:E1"
+        # The preamble already owns S0:E1 when numbering starts at zero.
+        suffix = max(2, ordinal)
+        while prefix + pointer_id in sections:
+            pointer_id = f"{key}:E{suffix}"
+            suffix += 1
         end = headings[ordinal].start() if ordinal < len(headings) else len(text)
-        parts.append(
-            f'<SECTION id="{pointer_id}" title="{title}">\n'
-            f'{text[heading.start():end]}\n</SECTION>'
-        )
-        sections[pointer_id] = (f"{pointer_id} — {title}", text[heading.start():end])
+        add(pointer_id, title, text[heading.start():end])
 
-    return "\n".join(parts), sections
+    return "\n".join(parts)
 
 
 def _collect_batched(
     dims: list[dict[str, Any]],
     evidence_text: str,
-    target_path: str,
     backend: str | None,
-    pointer_sections: dict[str, tuple[str, str]],
+    pointer_sections: dict[str, _Section],
 ) -> list[dict[str, Any]]:
     dim_blocks = "\n".join(
         f'<DIM id="{d["id"]}">\n'
@@ -299,55 +329,49 @@ def _collect_batched(
     raw = backends.call(prompt, backend=backend)
     expected_ids = {d["id"] for d in dims}
     parsed = _extract_json_array(raw, expected_ids)
-    by_id = {item["dim_id"]: item for item in parsed if isinstance(item, dict) and "dim_id" in item}
-
-    evidence_list = []
-    for dim in dims:
-        ev = by_id.get(dim["id"])
-        if ev is None:
-            ev = {
-                "dim_id": dim["id"],
-                "evidence_found": False,
-                "confidence": "low",
-                "hedge": True,
-                "citations": [],
-                "evidence_summary": f"Evidence missing from batched response for {dim['id']}.",
-            }
-        ev = _normalize_evidence(ev, dim, pointer_sections)
-        evidence_list.append(ev)
-    return evidence_list
+    by_id = {item["dim_id"]: item for item in parsed}
+    return [_normalize_evidence(by_id[dim["id"]], dim, pointer_sections) for dim in dims]
 
 
 def _normalize_evidence(
-    ev: dict[str, Any], dim: dict[str, Any], pointer_sections: dict[str, tuple[str, str]]
+    ev: dict[str, Any], dim: dict[str, Any], pointer_sections: dict[str, _Section]
 ) -> dict[str, Any]:
-    """Apply hedge rule, source-class safety net, and dim_name pinning to one evidence dict."""
+    """Bind evidence to the requested dimension and validated source sections."""
+    ev["dim_id"] = dim["id"]
     if ev.get("confidence") == "low":
         ev["hedge"] = True
 
+    allowed = dim.get("allowed_source_classes")
     citations = ev.get("citations") or []
     accepted_citations = []
     for c in citations:
         if isinstance(c, dict):
             pointer_id = c.get("evidence_id")
-            pointer = pointer_sections.get(pointer_id)
+            pointer = pointer_sections.get(pointer_id) if isinstance(pointer_id, str) else None
             quote = c.get("quote")
             if not pointer or not isinstance(quote, str) or not quote.strip():
                 continue
-            location, section_text = pointer
-            if _normalize_whitespace(quote) not in _normalize_whitespace(section_text):
+            if _normalize_whitespace(quote) not in _normalize_whitespace(pointer.text):
                 continue
-            c["location"] = location
-            suggested = c.get("source_class")
-            fallback = classify_source(c.get("location", ""))
-            if fallback != "other":
-                c["source_class"] = fallback
-            elif suggested in SOURCE_CLASSES:
-                c["source_class"] = suggested
-            else:
-                c["source_class"] = "other"
+            if allowed and pointer.source_class not in allowed:
+                continue
+            c["location"] = pointer.location
+            c["source_class"] = pointer.source_class
             accepted_citations.append(c)
-    if not accepted_citations and (citations or ev.get("evidence_found")):
+    if allowed:
+        # A free-form summary may still paraphrase discarded sources.
+        if accepted_citations:
+            if len(accepted_citations) != len(citations):
+                # The original confidence covered a different set of evidence.
+                ev["confidence"] = "low"
+                ev["hedge"] = True
+            ev["evidence_summary"] = "Evaluate only the accepted citations below."
+        else:
+            ev["evidence_summary"] = (
+                f"No accepted citation from the allowed sources ({', '.join(allowed)}) "
+                "in the visible material."
+            )
+    if not accepted_citations and (allowed or citations or ev.get("evidence_found")):
         ev["evidence_found"] = False
         ev["confidence"] = "low"
         ev["hedge"] = True
@@ -363,12 +387,7 @@ def _normalize_whitespace(text: str) -> str:
 
 
 def _extract_json_array(text: str, expected_dim_ids: set[str]) -> list[dict[str, Any]]:
-    """Parse a JSON array response. Validates that returned dim_ids overlap expected set.
-
-    Missing dim_ids are tolerated (caller routes to fallback). Extra dim_ids are dropped.
-    Raises BatchParseError if the response is not a JSON array or contains zero
-    matching dim_ids.
-    """
+    """Require one response per requested dimension, dropping unrelated extras."""
     text = text.strip()
     arr = None
     try:
@@ -386,21 +405,22 @@ def _extract_json_array(text: str, expected_dim_ids: set[str]) -> list[dict[str,
 
     matched = [
         item for item in arr
-        if isinstance(item, dict) and item.get("dim_id") in expected_dim_ids
+        if isinstance(item, dict) and isinstance(item.get("dim_id"), str)
+        and item["dim_id"] in expected_dim_ids
     ]
-    if not matched:
-        raise BatchParseError(
-            f"batched response contains zero matching dim_ids (expected {sorted(expected_dim_ids)})"
-        )
+    ids = {item["dim_id"] for item in matched}
+    if len(matched) != len(ids):
+        raise BatchParseError("batched response contains duplicate dim_ids")
+    if ids != expected_dim_ids:
+        raise BatchParseError(f"batched response missing dim_ids {sorted(expected_dim_ids - ids)}")
     return matched
 
 
 def _collect_one(
     dim: dict[str, Any],
     evidence_text: str,
-    target_path: str,
     backend: str | None,
-    pointer_sections: dict[str, tuple[str, str]],
+    pointer_sections: dict[str, _Section],
 ) -> dict[str, Any]:
     prompt = _EVIDENCE_PROMPT_TEMPLATE.format(
         dim_id=dim["id"],

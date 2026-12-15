@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import glob
+import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from .evidence import DEFAULT_TARGET_WINDOW_BYTES, _utf8_prefix, _warn_truncation
+from .evidence import DEFAULT_TARGET_WINDOW_BYTES, SourceSpan, _utf8_prefix, _warn_truncation
 from .models import CoverageReport
 
 ELIGIBLE_SUFFIXES = {".md", ".py", ".txt", ".json", ".yaml", ".toml", ".rst"}
@@ -23,6 +25,15 @@ class LoadedInput:
     considered_sources: int | None
     loader_limitations: tuple[str, ...] = ()
     directory: bool = False
+    source_spans: tuple[SourceSpan, ...] | None = None
+    # Keep the caller's path for receipts. Classify only the assessed scope.
+    evidence_name: str | None = None
+
+    def source_layout_sha256(self) -> str:
+        """Bind the text to its effective name and actual file boundaries."""
+        identity = [self.evidence_name or self.display_name, self.source_spans, self.content]
+        payload = json.dumps(identity, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def coverage(self, window_bytes: int) -> CoverageReport:
         if isinstance(window_bytes, bool) or not isinstance(window_bytes, int) or window_bytes < 1:
@@ -88,6 +99,7 @@ def load_target_path(
         return LoadedInput(
             content=content,
             display_name=str(path),
+            evidence_name="/".join(path.resolve().parts[-2:]),
             total_bytes=content_bytes,
             total_sources=1,
             considered_sources=1,
@@ -106,7 +118,8 @@ def load_target_path(
     total_bytes = 0
     total_known = True
     per_file_truncated = 0
-    readable_considered = 0
+    spans: list[SourceSpan] = []
+    offset = 0
 
     for item in eligible:
         try:
@@ -124,8 +137,14 @@ def load_target_path(
         if truncated:
             per_file_truncated += 1
             _warn_truncation(str(item), len(raw.encode("utf-8")), window_bytes)
-        parts.append(f"=== {item.relative_to(path)} ===\n{visible}")
-        readable_considered += 1
+        # Record character offsets before joining. A line inside a file can
+        # look exactly like one of our separators.
+        name = item.relative_to(path).as_posix()
+        header = f"=== {name} ===\n"
+        start = offset + len(header)
+        spans.append(SourceSpan(name, start, start + len(visible)))
+        parts.append(header + visible)
+        offset = spans[-1].end + len("\n\n")
 
     if len(eligible) > MAX_DIRECTORY_SOURCES:
         limitations.append(
@@ -143,7 +162,9 @@ def load_target_path(
         display_name=str(path),
         total_bytes=total_bytes if total_known else None,
         total_sources=len(eligible),
-        considered_sources=readable_considered,
+        considered_sources=len(spans),
+        source_spans=tuple(spans),
+        evidence_name=path.resolve().name,
         loader_limitations=tuple(limitations),
         directory=True,
     )

@@ -94,6 +94,9 @@ def _pin_dimension_identity(
     score.setdefault("score_rationale", "")
     score.setdefault("evidence_drove_score", "")
     score.setdefault("hedge_applied", False)
+    if dim.get("allowed_source_classes") and not ev.get("citations"):
+        score["score_rationale"] = ev.get("evidence_summary", "No eligible citation.")
+        score["evidence_drove_score"] = ""
     return score
 
 
@@ -123,22 +126,31 @@ def score_dimensions(
 ) -> list[dict[str, Any]]:
     """Score each dimension. Returns list of score dicts.
 
-    If batch=True, attempt one LLM call for all dimensions; fall back to per-dim
-    on parse failure or oversize prompt. dim_id-keyed reassembly preserves
-    rubric dim order regardless of mode.
+    Batch unrestricted dimensions together. Each restricted dimension needs
+    a separate prompt so other dimensions cannot supply ineligible evidence.
+    Reassemble in evidence order, including after a failed batch.
     """
     dims_by_id = {d["id"]: d for d in rubric["dimensions"]}
-
-    if batch and len(evidence_list) > 1:
-        try:
-            return _score_batched(dims_by_id, evidence_list, backend)
-        except (BatchParseError, BatchTooLarge) as e:
-            print(f"[hermes-rubric] batched score failed ({e.__class__.__name__}); "
-                  f"falling back to per-dim", file=sys.stderr)
+    batched = {}
+    if batch:
+        shared = [
+            ev for ev in evidence_list
+            if not dims_by_id.get(ev["dim_id"], {}).get("allowed_source_classes")
+        ]
+        if len(shared) > 1:
+            try:
+                results = _score_batched(dims_by_id, shared, backend)
+                batched = {s["dim_id"]: s for s in results}
+            except (BatchParseError, BatchTooLarge) as e:
+                print(f"[hermes-rubric] batched score failed ({e.__class__.__name__}); "
+                      f"falling back to per-dim", file=sys.stderr)
 
     scores = []
     for ev in evidence_list:
         dim_id = ev["dim_id"]
+        if dim_id in batched:
+            scores.append(batched[dim_id])
+            continue
         dim = dims_by_id.get(dim_id, {})
         s = _score_one(dim, ev, backend)
         s = _pin_dimension_identity(s, ev, dim)
@@ -179,12 +191,7 @@ def _score_batched(
     raw = backends.call(prompt, backend=backend)
     expected_ids = {ev["dim_id"] for ev in evidence_list}
     parsed = _extract_json_array(raw, expected_ids)
-    by_id = {item["dim_id"]: item for item in parsed if isinstance(item, dict) and "dim_id" in item}
-    missing_ids = expected_ids - by_id.keys()
-    if missing_ids:
-        raise BatchParseError(
-            f"batched score response missing dim_ids {sorted(missing_ids)}"
-        )
+    by_id = {item["dim_id"]: item for item in parsed}
 
     scores = []
     for ev in evidence_list:
@@ -208,10 +215,10 @@ def _only_self_marketing(ev: dict[str, Any]) -> bool:
     cits = ev.get("citations") or []
     if not cits:
         return False
-    ground_truth = {"code", "test", "config"}
+    implementation_sources = {"code", "test", "config"}
     for c in cits:
         sc = c.get("source_class", "other") if isinstance(c, dict) else "other"
-        if sc in ground_truth:
+        if sc in implementation_sources:
             return False
     # All are readme / doc / other
     return any(isinstance(c, dict) and c.get("source_class") in ("readme", "doc") for c in cits)
@@ -219,7 +226,7 @@ def _only_self_marketing(ev: dict[str, Any]) -> bool:
 
 def _citation_source_weight(ev: dict[str, Any]) -> float:
     """Weighted average of source-class weights across the evidence's citations.
-    1.0 = all ground-truth (code/test); 0.7 = all README/doc; 0.0 = no citations."""
+    1.0 = all code/test; 0.7 = all README/doc; 0.0 = no citations."""
     cits = ev.get("citations") or []
     if not cits:
         return 0.0
@@ -308,7 +315,7 @@ def _score_one(
     backend: str | None,
 ) -> dict[str, Any]:
     citations_text = "\n".join(
-        f"  - \"{c.get('quote', '')}\" [{c.get('location', '')}]"
+        f"  - \"{c.get('quote', '')}\" [{c.get('location', '')}] ({c.get('source_class', 'other')})"
         for c in ev.get("citations", [])
     ) or "  (none)"
 

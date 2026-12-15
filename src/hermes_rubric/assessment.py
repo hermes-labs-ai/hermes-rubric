@@ -196,7 +196,8 @@ def _run_assessment(
         evidence_list = collect_evidence(
             rubric=selected_rubric,
             target_content=target_input.content,
-            target_path=target_input.display_name,
+            target_path=target_input.evidence_name or target_input.display_name,
+            source_spans=target_input.source_spans,
             backend=selected_backend,
             batch=batch,
             target_window_bytes=target_window_bytes,
@@ -242,6 +243,7 @@ def _run_assessment(
             context_content=context_input.content,
             coverage=coverage.to_dict(),
         )
+        receipt["inputs"]["source_layout_sha256"] = target_input.source_layout_sha256()
         if rubric_provenance is not None:
             receipt["pipeline"]["stage_1_rubric_source"] = rubric_provenance
     except Exception as exc:  # noqa: BLE001 - stable public stage boundary

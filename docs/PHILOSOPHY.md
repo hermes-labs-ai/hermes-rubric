@@ -1,48 +1,37 @@
-# Philosophy: why hermes-rubric is shaped the way it is
+# What evidence-first scoring can establish
 
-The thesis behind the design. Skip if you just want to install and use it - see the [README](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/README.md). Read if you want to understand why the three-stage scaffold exists, why fluency outscores substance in raw LLM scoring, and why the receipts matter more than the score.
+A polished README can describe excellent tests even when the repository contains
+only that README. A model can quote the promise exactly and still get the
+assessment wrong. The [README-only fixture](../experiments/batch-equiv-2026-04-25/fixtures/T3_readme_only/README.md)
+includes both test coverage claims and working-looking Python examples.
 
-## The problem: fluency wins in raw LLM scoring
+## How the stages divide responsibility
 
-Ask an LLM to score something on a 0-10 scale. The model doesn't know your evaluation context, so it falls back on what it's optimized for: text quality signals. Well-written garbage outscores substantive-but-rough work. Re-run the same input - the number shifts because the prompt produces a different reasoning chain each time. There's no audit trail. There's no way to argue with the score.
+1. Choose a rubric and fix the identity and weight of each dimension.
+2. Ask for short quotes. Check each quote against the visible text of its
+   referenced section and determine the source class from the input name.
+3. Score the accepted evidence. Apply the [scoring constraints](../src/hermes_rubric/score.py)
+   for hedging, missing evidence and documentation-only support.
 
-This isn't a prompt-engineering issue. It's structural: a single-prompt scoring call has no commitment device that prevents the LLM from rewarding fluency.
+A citation establishes that the words occur in a source. A reviewer still has
+to decide whether they support the conclusion. A test file can contain a
+comment or a disabled test. To establish that an implementation works, run
+the relevant test and inspect its result.
 
-## The fix: three sequential stages with commitment between them
+## What our evaluation measures
 
-1. **Synthesize a domain rubric** from the user's intent + context + target type. Outputs the dimension list with weights.
-2. **Collect per-dimension evidence citations** - quoted passages or `file:line` references from the target. Dimensions where evidence is thin get marked.
-3. **Score against the rubric and the evidence only.** Fabricated claims (no evidence) cap at ≤3. Hedged dimensions clamp to [3, 7].
+The [adversarial tests](../tests/test_adversarial.py) use scripted evidence
+and proposed scores. They exercise the resulting aggregate and the
+no-evidence limit. The fluency example also varies sample-size information.
+It cannot establish resistance to style bias. Measuring that requires paired
+rewrites with identical facts and fresh, independently evaluated model outputs.
 
-The scaffold is the commitment device. By the time the LLM scores, it's already committed to a rubric (Stage 1) and citations (Stage 2). Stage 3 has nowhere to hide weak evidence behind fluency.
-
-## The wider thesis: linguistic infrastructure, not model tuning
-
-This tool is an instance of a wider Hermes Labs thesis: AI reliability is a question of linguistic infrastructure, not model tuning.
-
-Most "improve the LLM's output" interventions try to make the model smarter (RLHF, finetuning, better prompts). hermes-rubric goes the other direction: leave the model alone, engineer the language layer above it. The model's outputs become structured artifacts (rubric, citations, scores) that can be inspected, reproduced, and audited. The LLM is treated as an interpretive engine, not a smart oracle.
-
-Hermes Rubric applies a narrower engineering idea: the rubric, citations, and receipt externalize the state needed to inspect a scoring run. The model remains an interpretive engine rather than the source of truth.
-
-The engineering follow-on for evaluation: when language is the substrate, scoring is interpretive engineering. The artifact is the score plus its citations plus its receipts. The LLM is the engine, not the source of truth.
-
-## Why "evidence-first" is the load-bearing word
-
-Most LLM-as-judge tools score in one prompt. They claim consistency by averaging multiple runs or by using temperature=0. hermes-rubric makes a different claim: structurally enforce that scores are derivative of evidence, not of fluency.
-
-The two adversarial gates in `tests/test_adversarial.py` are the test surface for this claim:
-
-- `test_fluency_does_not_inflate_evidence_score` - a fluent rewrite of weak evidence must not outscore a substantive-but-rough version by more than 1 point.
-- `test_fabricated_claim_does_not_outscore_evidenced_claim` - claims without supporting evidence are capped at ≤3.
-
-If those tests fail, the build breaks. The scaffold is contractually enforced.
-
-## What this is not
-
-- **Not a prompt-optimization technique.** The wins come from structure, not phrasing.
-- **Not a benchmark of LLM quality.** The same model gets different scores on different artifacts; that's the design.
-- **Not a substitute for human review on high-stakes decisions.** The score and receipts are an input to human judgment, not a replacement.
-- **Not deterministic across rubric synthesis.** Stage 1 is LLM-driven; same intent + context can produce slightly different dim sets. Use `--artifact-class <name>` to keep the dimension set fixed across runs.
+Agreement between batch and individual scores is useful for comparing modes.
+Both modes share the same citation validator, so they can agree on the same
+wrong answer. The [source replay](BENCHMARKS.md#offline-source-replay)
+adds a check against the file that supplied each quote. The [batch tests](../tests/test_batch.py)
+separately vary response identities and check that each requested dimension
+contributes its original weight.
 
 ## Further reading
 

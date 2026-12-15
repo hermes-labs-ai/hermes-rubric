@@ -154,14 +154,11 @@ def stub_backend(monkeypatch):
                 "hedge": dim["id"] == hedged_id,
                 "citations": [
                     {
-                        # `code` keeps the self-marketing clamp (which caps
-                        # doc-only citations at 6) out of the way, so the hedge
-                        # clamp is the only thing that can pull the stub's 10
-                        # down into [3, 7].
+                        # A standalone post has no implementation provenance.
                         "evidence_id": section_id,
                         "quote": quote,
                         "location": section_id,
-                        "source_class": "code",
+                        "source_class": "other",
                     }
                 ],
                 "evidence_summary": "quoted the opening claim",

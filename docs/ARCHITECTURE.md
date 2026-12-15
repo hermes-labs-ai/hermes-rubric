@@ -39,7 +39,50 @@ Synthesized rubrics are LLM-driven and may differ across runs. A receipt hashes 
 
 For every dimension, Hermes asks the backend to cite observable material. The runtime validates citation IDs and exact quoted text before accepting them. Source classes distinguish code, tests, configuration, README prose, documentation, and other material.
 
+The loader records where each file body starts and ends. Directory headers
+and truncation notices stay outside citable sections. A directory citation
+includes a relative path, and references in multi-file targets are scoped to
+their file. Treat section IDs as opaque and local to an assessment.
+
+The [source classifier](../src/hermes_rubric/evidence.py) uses a standalone
+file’s resolved name and immediate parent. For directories it uses the
+resolved root name and each relative member path. Assess the directory if
+a higher-level folder distinguishes test fixtures from implementation files.
+This excludes enclosing checkout paths from the source classification.
+For `assess`, the caller supplies the logical name. Headings and model labels
+cannot assign authority. Unrecognized names, including unnamed
+text and standalone Markdown posts, receive `other`. A logical name is a
+caller assertion. A source class describes a file role and cannot establish
+that code executed or that a quote supports a particular claim.
+
+A single-dimension request owns its dimension ID. A batch must return each
+requested ID exactly once. Duplicate or missing IDs trigger the existing
+individual retry path for that stage, which can increase backend calls.
+
 Version 1.1 retains the UTF-8-safe prefix strategy. It does not add chunked retrieval. `CoverageReport` prevents a hidden tail or directory exclusion from silently becoming negative evidence.
+
+### When a dimension needs a particular kind of evidence
+
+In a caller-provided or pinned rubric, add `"allowed_source_classes": ["test"]`
+to a dimension that requires citations from test files. For example, the
+[Tested behavior dimension](../tests/fixtures/frozen_rubric.json) asks for
+test files. A README statement about type checking cannot satisfy that
+requirement. Leave the documentation dimension unrestricted.
+
+The field takes a nonempty list of any of `code`, `test`, `config`, `doc`,
+`readme`, and `other`. The collector sees each file’s assigned class outside
+the citable text. The scorer receives only matching citations and a neutral
+summary. Each restricted dimension gets its own scoring call even in batch
+mode, so another dimension’s citations cannot enter that prompt. Unrestricted
+dimensions can still share a scoring call. This can increase provider calls.
+When filtering removes some citations, the remaining evidence
+receives low confidence and the scoring hedge applies. If none qualify,
+the result reports an evidence gap. Partial coverage still calls for wider
+inspection. This restriction changes the rubric hash. Synthesized rubrics
+cannot introduce it, and omitting the field preserves ordinary scoring.
+
+Use trusted file names. A source match alone cannot verify that a test ran
+or asserted the behavior in question. See the [paired controls](../tests/test_source_replay.py).
 
 ## Score stage
 
@@ -57,6 +100,12 @@ The aggregate is a weighted summary, not a default verdict.
 `AssessmentResult` types the stable top-level surface while retaining the established nested dictionaries for backwards compatibility. It serializes to the same legacy JSON keys plus `schema_version` and `coverage`.
 
 The receipt records input hashes, backend, rubric hash/source, schema version, and coverage facts. It makes a run inspectable. It does not prove provider determinism, full visibility, or correctness of the assessed artifact.
+
+Alongside the existing text hash, `receipt.inputs.source_layout_sha256`
+binds the effective source name, ordered file spans and loaded text. Recompute
+it with `LoadedInput.source_layout_sha256()` on the same input and window.
+Identical text can have different file boundaries when a file contains
+literal separator lines. Older receipts lack this layout check.
 
 ## Feedback boundary
 
