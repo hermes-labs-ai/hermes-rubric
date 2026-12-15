@@ -191,10 +191,12 @@ def load_context_path(
     per_file = max(1, window_bytes // 2)
     parts: list[str] = []
     limitations: list[str] = []
+    unreadable = 0
     for item in matches[:MAX_CONTEXT_SOURCES]:
         try:
             raw = item.read_text(errors="replace")
         except OSError:
+            unreadable += 1
             continue
         visible, truncated = _utf8_prefix(raw, per_file)
         parts.append(visible)
@@ -203,6 +205,9 @@ def load_context_path(
             limitations.append(
                 f"Context source {item} was limited to its first {per_file} UTF-8 bytes."
             )
+    if unreadable:
+        noun = "source" if unreadable == 1 else "sources"
+        limitations.append(f"{unreadable} matched context {noun} could not be read.")
     if len(matches) > MAX_CONTEXT_SOURCES:
         limitations.append(
             f"Only the first {MAX_CONTEXT_SOURCES} of {len(matches)} context matches were loaded."
