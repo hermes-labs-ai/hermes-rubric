@@ -122,3 +122,22 @@ def test_synthesize_extracts_json_from_prose():
             backend="claude-cli",
         )
     assert "dimensions" in result
+
+
+def test_standalone_synthesis_bounds_utf8_context_by_default():
+    from hermes_rubric import synthesize as synth_mod
+
+    visible = "a" * 7999
+    with patch.object(synth_mod.backends, "call", return_value=json.dumps(_make_rubric())) as call:
+        synth_mod.synthesize("inspect", visible + "éoutside", "answer", backend="stub")
+    assert f"\n{visible}\n" in call.call_args.args[0]
+
+
+@pytest.mark.parametrize("budget", [0, -1, True, 3.5])
+def test_standalone_synthesis_rejects_invalid_context_budget(budget):
+    from hermes_rubric import synthesize as synth_mod
+
+    with patch.object(synth_mod.backends, "call") as call:
+        with pytest.raises(ValueError, match="context_window_bytes"):
+            synth_mod.synthesize("inspect", "criteria", "answer", context_window_bytes=budget)
+        call.assert_not_called()

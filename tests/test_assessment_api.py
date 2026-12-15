@@ -130,11 +130,11 @@ def test_synthesized_mode_honors_utf8_context_window(
 ):
     captured = {}
 
-    def fake_synthesize(**kwargs):
-        captured.update(kwargs)
-        return copy.deepcopy(RUBRIC)
+    def capture(prompt, **kwargs):
+        captured["prompt"] = prompt
+        return json.dumps(RUBRIC)
 
-    monkeypatch.setattr(assessment_mod, "synthesize", fake_synthesize)
+    monkeypatch.setattr(assessment_mod.backends, "call", capture)
     result = assess(
         "answer",
         intent="inspect",
@@ -143,7 +143,7 @@ def test_synthesized_mode_honors_utf8_context_window(
         backend="controlled",
     )
     assert result.aggregate == 8.0
-    assert captured["context_summary"] == "éé"
+    assert "\néé\n" in captured["prompt"]
 
 
 @pytest.mark.parametrize("from_path", [False, True])

@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from . import backends
+from .evidence import DEFAULT_TARGET_WINDOW_BYTES, _utf8_prefix
+from .inputs import _validate_window
 from .preambles import wrap_intent_for_rubric
 
 _SYNTH_PROMPT_TEMPLATE = """\
@@ -57,6 +59,7 @@ def synthesize(
     scope_class: str | None = None,
     intent_debias: bool = False,
     target_excerpt: str = "",
+    context_window_bytes: int = DEFAULT_TARGET_WINDOW_BYTES,
 ) -> dict[str, Any]:
     """Produce a rubric dict from intent + context summary + target type.
 
@@ -69,6 +72,8 @@ def synthesize(
     "TARGET EXCERPT (...)" which most non-pedantic models will treat as
     additional context.
     """
+    _validate_window(context_window_bytes, "context_window_bytes")
+    visible_context, _ = _utf8_prefix(context_summary, context_window_bytes)
     composed_intent = wrap_intent_for_rubric(
         intent,
         scope_class=scope_class,
@@ -77,8 +82,7 @@ def synthesize(
     prompt = _SYNTH_PROMPT_TEMPLATE.format(
         intent=composed_intent,
         target_type=target_type,
-        # Assessment has already applied the configured UTF-8 byte limit.
-        context_summary=context_summary,
+        context_summary=visible_context,
         target_excerpt=target_excerpt[:_TARGET_EXCERPT_CHARS] if target_excerpt else "(target excerpt not provided — design dimensions from intent + context + target_type alone; do not request additional input)",
         target_excerpt_max=_TARGET_EXCERPT_CHARS,
     )

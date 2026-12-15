@@ -65,7 +65,7 @@ def _build_expected_prompt(scope_class: str | None, debias: bool) -> str:
     return _SYNTH_PROMPT_TEMPLATE.format(
         intent=composed,
         target_type=_FROZEN_TARGET_TYPE,
-        context_summary=_FROZEN_CONTEXT[:4000],
+        context_summary=_FROZEN_CONTEXT,
         target_excerpt="(target excerpt not provided — design dimensions from intent + context + target_type alone; do not request additional input)",
         target_excerpt_max=_TARGET_EXCERPT_CHARS,
     )

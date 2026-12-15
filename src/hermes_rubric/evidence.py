@@ -533,6 +533,14 @@ def read_context(context_path: str, window_bytes: int = DEFAULT_TARGET_WINDOW_BY
                 parts.append(_utf8_prefix(raw, per_file)[0])
             except OSError:
                 continue
-        return "\n\n---\n\n".join(parts)
+        joined = "\n\n---\n\n".join(parts)
+        visible, truncated = _utf8_prefix(joined, window_bytes)
+        if truncated:
+            print(
+                f"[hermes-rubric] WARNING: combined context exceeds --context-window-bytes "
+                f"({len(joined.encode('utf-8'))} > {window_bytes})",
+                file=sys.stderr,
+            )
+        return visible
 
     return f"[context path not found: {context_path}]"

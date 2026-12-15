@@ -11,7 +11,7 @@ from typing import Any
 from . import backends
 from .classes import load_class, to_rubric
 from .errors import AssessmentError, AssessmentStage
-from .evidence import _utf8_prefix, collect_evidence
+from .evidence import collect_evidence
 from .inputs import LoadedInput, load_context_path, load_target_path, load_text
 from .models import AssessmentResult
 from .receipt import build_receipt
@@ -151,10 +151,6 @@ def _run_assessment(
         target_window_bytes=target_window_bytes,
         context_window_bytes=context_window_bytes,
     )
-    context_for_synthesis, _ = _utf8_prefix(
-        context_input.content,
-        context_window_bytes,
-    )
 
     try:
         selected_backend = backend or backends.detect()
@@ -182,7 +178,8 @@ def _run_assessment(
             _emit(progress, "Stage 1: synthesizing rubric...")
             selected_rubric = synthesize(
                 intent=intent or "",
-                context_summary=context_for_synthesis,
+                context_summary=context_input.content,
+                context_window_bytes=context_window_bytes,
                 target_type=target_type,
                 backend=selected_backend,
                 scope_class=scope_class,
