@@ -35,7 +35,7 @@ inspect = ["inspect-ai>=0.3.245"]
 openai-agents = ["openai-agents>=0.22"]
 
 [project.scripts]
-hermes-rubric = "hermes_rubric.cli:main"
+hermes-rubric = "hermes_rubric.cli:console_main"
 
 [project.entry-points.inspect_ai]
 hermes_rubric = "hermes_rubric.integrations.inspect_ai"
