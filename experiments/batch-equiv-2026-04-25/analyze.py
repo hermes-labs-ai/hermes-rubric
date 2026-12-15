@@ -43,8 +43,13 @@ def digest(obj):
 
 
 def wrong_evidence_ids(rubric, evidence):
-    return sorted(d["id"] for d in rubric["dimensions"]) != sorted(
-        e["dim_id"] for e in evidence
+    if not isinstance(evidence, list) or not all(
+        isinstance(e, dict) and isinstance(e.get("dim_id"), str) for e in evidence
+    ):
+        return True
+    expected = [d["id"] for d in rubric["dimensions"]]
+    return not expected or len(set(expected)) != len(expected) or (
+        Counter(expected) != Counter(e["dim_id"] for e in evidence)
     )
 
 
@@ -68,8 +73,11 @@ def problems(run, fixture):
         evidence = read(fixture / "evidence.json")
         if digest(evidence) != run["evidence_hash"]:
             yield "evidence_mismatch"
-        if wrong_evidence_ids(rubric, evidence):
-            yield "wrong_evidence_roster"
+    else:
+        # main_b collected evidence independently in each arm.
+        evidence = run.get("evidence")
+    if wrong_evidence_ids(rubric, evidence):
+        yield "wrong_evidence_roster"
     if not run["model_id"] or not run["prompt_template_hashes"]:
         yield "missing_identity"
     if run.get("parse_failures") or run["fallback_used"]:

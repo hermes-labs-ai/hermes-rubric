@@ -58,6 +58,10 @@ contributing dimensions. Both Gemini T4 arms in main_a repeatedly produced
 zero from empty aggregates. Zero cannot be interpreted as a measured score
 there. Four more records lacked a model ID. These issue counts can overlap.
 
+The [audit](analyze.py) also found 98 runs with evidence IDs that did not
+match the rubric. It checks the frozen evidence for main_a and each run's
+own collected evidence for main_b. This count overlaps the issues above.
+
 The audit separates phases, checks the frozen inputs, rejects ambiguous
 repetitions before selecting pairs and reports score and hedge diagnostics
 separately. The 65 retained pairs are a selected subset. They cannot recover

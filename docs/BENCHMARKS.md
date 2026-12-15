@@ -4,17 +4,15 @@ Bounded evaluation evidence for hermes-rubric.
 
 ## Available evidence
 
-The committed [2026-04-25 report](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/experiments/batch-equiv-2026-04-25/RESULTS.md) documents a batch-versus-per-dimension comparison on five fixtures. Raw run JSON is gitignored and not included, so this repository does not currently support a from-clone recomputation claim.
+The [corrected batch study](../experiments/batch-equiv-2026-04-25/RESULTS.md)
+explains how to check frozen evidence against its rubric in a clone. The
+historical pair counts require raw runs, which are excluded from Git.
 
 ## Test-set composition
 
-5 fixture targets (T1–T5) spanning three artifact-quality domains:
-
-- Paper-quality scoring
-- Deploy-readiness scoring
-- Email-quality scoring
-
-Full target list at [`experiments/batch-equiv-2026-04-25/RESULTS.md`](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/experiments/batch-equiv-2026-04-25/RESULTS.md).
+The [runner](../experiments/batch-equiv-2026-04-25/runner.py) defines five
+targets, a Python repository, a product blurb, a README-only repository,
+a research report and a placeholder document.
 
 ## What the κ measures
 

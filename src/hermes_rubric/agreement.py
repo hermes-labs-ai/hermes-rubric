@@ -67,13 +67,12 @@ def _pairwise_kappa(a: list[int], b: list[int], categories: int = 11) -> float |
     return (agree * n - expected) / denominator if denominator else None
 
 
-def _identity(run: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
+def _identity(run: dict[str, Any]) -> dict[str, str | None]:
     receipt = run.get("receipt", {})
-    target = receipt.get("inputs", {}).get("target_hash_sha256")
-    context = receipt.get("inputs", {}).get("context_hash_sha256")
+    inputs = receipt.get("inputs", {})
     pipeline = receipt.get("pipeline", {})
     digest = pipeline.get("stage_1_rubric_hash_sha256")
-    for field in ("stage_1_rubric_dimensions", "stage_3_scores"):
+    for field in ("stage_1_rubric_dimensions", "stage_2_evidence_items", "stage_3_scores"):
         if field in pipeline and pipeline[field] != len(run["per_dim_scores"]):
             raise ValueError("Dimension count differs from its receipt")
     if "rubric" in run:
@@ -92,10 +91,16 @@ def _identity(run: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
             ids = [e["dim_id"] for e in run["evidence_citations"]]
             if sorted(ids) != sorted(key for key, _ in planned):
                 raise ValueError("Evidence dimensions differ from the rubric")
-    for value in (target, digest, context):
+    identity = {
+        "target": inputs.get("target_hash_sha256"),
+        "rubric": digest,
+        "context": inputs.get("context_hash_sha256"),
+        "source_layout": inputs.get("source_layout_sha256"),
+    }
+    for value in identity.values():
         if value is not None and (not isinstance(value, str) or not value.strip()):
             raise ValueError("Malformed input identity")
-    return target, digest, context
+    return identity
 
 
 def cohens_kappa(
@@ -123,7 +128,9 @@ def cohens_kappa(
     s2 = _scores_by_name(run2, "run2")
 
     identities = {}
-    for field, left, right in zip(("target", "rubric", "context"), _identity(run1), _identity(run2)):
+    first, second = _identity(run1), _identity(run2)
+    for field, left in first.items():
+        right = second[field]
         if left and right and left != right:
             raise ValueError(f"Different {field} hashes")
         identities[field] = "matching" if left and right else "unknown"
@@ -152,6 +159,8 @@ def cohens_kappa(
     limitations = []
     if kappa is None:
         limitations.append("undefined_constant_marginals")
+    if bool(first["source_layout"]) != bool(second["source_layout"]):
+        limitations.append("missing_source_layout")
     if only1 or only2:
         limitations.append("partial_overlap")
     if len(s1) != len(run1["per_dim_scores"]) or len(s2) != len(run2["per_dim_scores"]):
@@ -188,8 +197,13 @@ def cohens_kappa(
 
 def kappa_from_paths(run1_path: str, run2_path: str) -> dict[str, Any]:
     """Load two hermes-rubric JSON outputs and compute their kappa."""
-    r1 = json.loads(Path(run1_path).expanduser().read_text())
-    r2 = json.loads(Path(run2_path).expanduser().read_text())
+    def unique(pairs):
+        if len(pairs) != len(dict(pairs)):
+            raise ValueError("Duplicate JSON key in assessment")
+        return dict(pairs)
+
+    r1 = json.loads(Path(run1_path).expanduser().read_text(), object_pairs_hook=unique)
+    r2 = json.loads(Path(run2_path).expanduser().read_text(), object_pairs_hook=unique)
     return cohens_kappa(r1, r2)
 
 

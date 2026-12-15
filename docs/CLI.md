@@ -63,8 +63,11 @@ render saved synthetic assessments.
 Computes Cohen's κ between two completed runs by matching scored dimensions
 by display name. If either run contains multiple scored dimensions with the
 same name, the command reports the ambiguous name and exits with an error.
-Conflicting target, context or rubric hashes also fail. Check `identity` for unknown
-inputs in older files. The report gives `observed_agreement` and
+Conflicting target, source layout, context or rubric hashes also fail.
+Matching text can come from different files. When only one receipt records
+the layout, `missing_source_layout` suppresses `mean_kappa`. Two older
+files can still be compared by name with `identity.source_layout` set to
+`unknown`. The report gives `observed_agreement` and
 `matched_kappa` for the overlap. Undefined κ is JSON null, including identical
 constant scores. Incomplete overlap, unscored rows or reported partial target
 coverage also suppress `mean_kappa`. Inspect `limitations` before using the

@@ -35,7 +35,7 @@ contributes its original weight.
 
 ## Further reading
 
-- [`BENCHMARKS.md`](BENCHMARKS.md) - the reproducibility data and per-backend κ
+- [`BENCHMARKS.md`](BENCHMARKS.md) - the corrected batch study and offline replay
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) - the three-stage scaffold internals
 - [Failure-mode taxonomy](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/calibration/failure-mode-taxonomy.md) - the committed failure modes and source pointers
 - [About Hermes Labs](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/ABOUT.md) - project context and the wider thesis

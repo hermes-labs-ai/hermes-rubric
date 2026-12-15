@@ -197,7 +197,9 @@ def test_perfect_observed_can_have_undefined_kappa():
     assert report["mean_kappa"] is report["matched_kappa"] is None
     assert report["observed_agreement"] == 1
     assert report["limitations"] == ["undefined_constant_marginals"]
-    assert report["identity"] == {"target": "unknown", "rubric": "unknown", "context": "unknown"}
+    assert report["identity"] == {
+        "target": "unknown", "rubric": "unknown", "context": "unknown", "source_layout": "unknown"
+    }
 
 
 @pytest.mark.parametrize("bad", [-1, 11, True, float("nan"), None, "5"])
@@ -235,3 +237,37 @@ def test_same_scores_different_inputs():
     a["per_dim_scores"].pop()
     with pytest.raises(ValueError, match="Scored dimensions"):
         cohens_kappa(a, a)
+
+
+def test_compare_source_layouts_and_preserve_legacy_overlap():
+    from copy import deepcopy
+
+    a = _run({"Tested": 9, "Documented": 6})
+    a["receipt"] = {"inputs": {"target_hash_sha256": "a" * 16}}
+    b = deepcopy(a)
+    b["receipt"]["inputs"]["source_layout_sha256"] = "b" * 64
+    assert cohens_kappa(b, b)["identity"]["source_layout"] == "matching"
+    assert cohens_kappa(a, a)["identity"]["source_layout"] == "unknown"
+    for left, right in ((a, b), (b, a)):
+        report = cohens_kappa(left, right)
+        assert report["mean_kappa"] is None
+        assert report["matched_kappa"] == 1
+        assert report["identity"]["source_layout"] == "unknown"
+        assert "missing_source_layout" in report["limitations"]
+    a["receipt"]["inputs"]["source_layout_sha256"] = "c" * 64
+    with pytest.raises(ValueError, match="Different source_layout"):
+        cohens_kappa(a, b)
+
+
+def test_duplicate_json_keys_cannot_replace_a_score(tmp_path):
+    path = tmp_path / "run.json"
+    path.write_text('{"per_dim_scores":[{"name":"A","score":1,"score":7},{"name":"B","score":2}]}')
+    with pytest.raises(ValueError, match="Duplicate JSON key"):
+        kappa_from_paths(str(path), str(path))
+
+
+def test_evidence_count_must_match_receipt():
+    run = _run({"A": 7, "B": 2})
+    run["receipt"] = {"pipeline": {"stage_2_evidence_items": 1}}
+    with pytest.raises(ValueError, match="count"):
+        cohens_kappa(run, run)

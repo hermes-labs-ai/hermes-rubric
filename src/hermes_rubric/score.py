@@ -251,10 +251,27 @@ def compute_aggregate(
     Mismatches are surfaced via `id_mismatch_count` in the return dict
     rather than silently zeroing the aggregate.
     """
-    dimensions = rubric["dimensions"]
-    by_id = {d["id"]: d for d in dimensions}
-    if not dimensions or len(by_id) != len(dimensions) or len(scores) != len(dimensions):
+    dimensions = rubric.get("dimensions") if isinstance(rubric, dict) else None
+    if not isinstance(dimensions, (list, tuple)) or not dimensions:
+        raise ValueError("Expected nonempty rubric dimensions")
+    if not isinstance(scores, (list, tuple)) or len(scores) != len(dimensions):
         raise ValueError("Need exactly one score per rubric dimension")
+
+    def valid_label(value: Any) -> bool:
+        return isinstance(value, str) and bool(value.strip())
+
+    by_id = {}
+    max_weight = 0
+    for dim in dimensions:
+        if not isinstance(dim, dict) or not all(valid_label(dim.get(k)) for k in ("id", "name")):
+            raise ValueError("Rubric dimensions need a nonempty string ID and name")
+        if dim["id"] in by_id:
+            raise ValueError("Duplicate rubric dimension ID")
+        by_id[dim["id"]] = dim
+        weight = dim.get("weight", 1)
+        if type(weight) not in (int, float) or not 0 < weight < float("inf"):
+            raise ValueError("Invalid dimension weight")
+        max_weight = max(max_weight, weight)
 
     def normalize(name: str) -> str:
         return name.lower().replace(" ", "_").replace("-", "_")
@@ -264,6 +281,10 @@ def compute_aggregate(
     resolved = {}
     id_mismatch_count = 0
     for row in scores:
+        if not isinstance(row, dict) or any(
+            not valid_label(row[k]) for k in ("dim_id", "dim_name") if k in row
+        ):
+            raise ValueError("Expected a score row with string dimension identifiers")
         key, name = row.get("dim_id"), row.get("dim_name")
         if key in by_id:
             if name and name != by_id[key]["name"]:
@@ -277,10 +298,19 @@ def compute_aggregate(
             id_mismatch_count += 1
         if key in resolved:
             raise ValueError("Duplicate score dimension")
-        if type(row["score"]) not in (int, float) or not 0 <= row["score"] <= 10:
+        if type(row.get("score")) not in (int, float) or not 0 <= row["score"] <= 10:
             raise ValueError("Invalid dimension score")
         resolved[key] = row
 
+    # Keep the original arithmetic for ordinary inputs. Only scale when
+    # weights risk underflow or the maximum weighted sum could overflow.
+    scale = None
+    # Leave headroom for rounding as the individual products accumulate.
+    safe_weight = (sys.float_info.max / 2) / (10 * len(dimensions))
+    if not sys.float_info.min <= max_weight <= safe_weight:
+        from fractions import Fraction
+
+        scale = Fraction(max_weight)
     total_weight = 0
     weighted_sum = 0.0
     hedge_dims = []
@@ -289,12 +319,11 @@ def compute_aggregate(
     for dim in dimensions:
         dim_id = dim["id"]
         weight = dim.get("weight", 1)
-        if type(weight) not in (int, float) or not 0 < weight < float("inf"):
-            raise ValueError("Invalid dimension weight")
+        effective_weight = weight if scale is None else float(Fraction(weight) / scale)
         s = resolved[dim_id]
         score = s["score"]
-        weighted_sum += score * weight
-        total_weight += weight
+        weighted_sum += score * effective_weight
+        total_weight += effective_weight
         if s.get("hedge_applied") or dim.get("hedge"):
             hedge_dims.append(dim["name"])
         dim_summaries.append({

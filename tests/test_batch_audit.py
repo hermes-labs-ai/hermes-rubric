@@ -131,3 +131,14 @@ def test_apparent_repeatability_noise_is_between_backends():
     assert sorted(cells.values()) == [[3.0]*10, [5.9]*10]
     assert all(stdev(v) == 0 for v in cells.values())
     assert round(stdev(sum(cells.values(), [])), 3) == 1.488
+
+
+@pytest.mark.parametrize("bad", [None, [], [{"dim_id": "a"}] * 2, [{"dim_id": "b"}]])
+def test_end_to_end_checks_each_collected_roster(tmp_path, bad):
+    first = dict(sub_exp="main_b", evidence=[dict(dim_id=k) for k in "ab"])
+    second = dict(sub_exp="main_b", evidence=[dict(dim_id=k) for k in "ba"])
+    assert len(make(tmp_path / "valid", first, second)["pairs"]) == 1
+    second["evidence"] = bad
+    report = make(tmp_path / "invalid", first, second)
+    assert not report["pairs"]
+    assert report["run_issues"]["wrong_evidence_roster"] == 1
