@@ -1,10 +1,12 @@
 """Offline CLI coverage for the lazy backend registry."""
 
+import io
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from threading import Thread
 from types import SimpleNamespace
 from typing import get_args
 from unittest.mock import Mock
@@ -56,16 +58,10 @@ def score(monkeypatch, name):
 
 
 def test_backends_lists_registered_names_without_target(plugins, monkeypatch, capsys):
-    def load():
-        print("fixture startup")
-        return Plugin
-
-    plugins.return_value[0].load.side_effect = load
     run(monkeypatch, "backends")
     names = [*get_args(backends.BackendName), "manual", Plugin.name]
     captured = capsys.readouterr()
     assert json.loads(captured.out) == sorted(names)
-    assert "fixture startup" in captured.err
     plugins.assert_called_once_with(group="hermes_rubric.backends")
     cli.assess_path.assert_not_called()
 
@@ -76,68 +72,82 @@ def test_explicit_plugin_passes_registered_name_unchanged(plugins, monkeypatch):
     assert cli.assess_path.call_args.kwargs["backend"] == Plugin.name
 
 
-@pytest.mark.parametrize("name", [Plugin.name, "claude-cli", None])
-def test_noisy_assessment_preserves_score_json(plugins, monkeypatch, capsys, name):
-    def assess(*args, **kwargs):
-        print("provider diagnostic")
-        return cli.assess_path.return_value
-
-    cli.assess_path.side_effect = assess
-    score(monkeypatch, name)
-    captured = capsys.readouterr()
-    assert json.loads(captured.out) == {}
-    assert "provider diagnostic" in captured.err
-    assert cli.assess_path.call_args.kwargs["backend"] == name
+SCORE_ARGS = ("--target", "sample.md", "--artifact-class", "repo-readme")
 
 
-@pytest.mark.parametrize("command", ["backends", "score"])
-def test_inherited_stdout_keeps_cli_json_clean(plugins, monkeypatch, capfd, command):
+@pytest.mark.parametrize("listing", [True, False])
+def test_embedded_results_leave_host_stdout_alone(plugins, monkeypatch, capfd, listing):
     def noisy_call(*args, **kwargs):
+        thread = Thread(target=print, args=("host thread",))
+        thread.start()
+        thread.join()
         os.write(1, b"native diagnostic\n")
-        subprocess.run(
-            [sys.executable, "-I", "-S", "-c", "print('child diagnostic')"],
-            check=True, timeout=10,
-        )
-        return Plugin if command == "backends" else cli.assess_path.return_value
+        print("plugin diagnostic")
+        return Plugin if listing else cli.assess_path.return_value
 
-    if command == "backends":
+    if listing:
         plugins.return_value[0].load.side_effect = noisy_call
-        run(monkeypatch, "backends")
-        expected = sorted([*get_args(backends.BackendName), "manual", Plugin.name])
     else:
         cli.assess_path.side_effect = noisy_call
-        score(monkeypatch, Plugin.name)
-        expected = {}
-
+    args = ("backends",) if listing else SCORE_ARGS
+    monkeypatch.setattr(sys, "argv", ["hermes-rubric", *args])
+    stream = io.StringIO()
+    cli.main(result_stream=stream)
+    expected = sorted([*get_args(backends.BackendName), "manual", Plugin.name]) if listing else {}
+    assert json.loads(stream.getvalue()) == expected
     captured = capfd.readouterr()
-    assert json.loads(captured.out) == expected
-    assert "native diagnostic" in captured.err
-    assert "child diagnostic" in captured.err
+    assert set(captured.out.splitlines()) == {"host thread", "native diagnostic", "plugin diagnostic"}
+    assert not captured.err
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX libc stdout")
-def test_console_json_survives_buffered_and_shutdown_diagnostics():
-    script = """
-import atexit
-import ctypes
+def console(script, *args, stdout=subprocess.PIPE, closed=False):
+    cmd = [sys.executable, "-E", "-s", "-B", "-c", script, *args]
+    if closed:
+        cmd = ["sh", "-c", 'exec "$@" 1>&-', "sh", *cmd]
+    return subprocess.run(
+        cmd, cwd=Path(cli.__file__).resolve().parents[1],
+        stdout=stdout, stderr=subprocess.PIPE, text=True, check=True, timeout=10,
+    )
+
+
+@pytest.mark.parametrize("name", ["backends", Plugin.name, "claude-cli", None])
+def test_console_json_survives_provider_diagnostics(name):
+    script = r"""
+import atexit, ctypes, json, os, subprocess, sys
+from types import SimpleNamespace
 from hermes_rubric import cli
 
-def noisy_listing():
-    ctypes.CDLL(None).puts(b"buffered diagnostic")
+def noise():
+    print("provider diagnostic")
+    os.write(1, b"native diagnostic\n")
+    subprocess.run([sys.executable, "-I", "-S", "-c", "print('child diagnostic')"], check=True)
+    if os.name == "posix":
+        ctypes.CDLL(None).puts(b"buffered diagnostic")
     atexit.register(print, "shutdown diagnostic")
-    return ["synthetic"]
 
-cli.backends.list_backends = noisy_listing
-getattr(cli, "console_main", cli.main)()
+def listing():
+    noise()
+    return ["MixedCase-plugin"]
+
+def assess(*args, **kwargs):
+    noise()
+    return SimpleNamespace(to_json=lambda: json.dumps({"backend": kwargs["backend"]}))
+
+cli.backends.list_backends = listing
+cli.assess_path = assess
+cli.console_main()
 """
-    result = subprocess.run(
-        [sys.executable, "-E", "-s", "-B", "-c", script, "backends"],
-        cwd=Path(cli.__file__).resolve().parents[1],
-        capture_output=True, text=True, check=True, timeout=10,
-    )
-    assert json.loads(result.stdout) == ["synthetic"]
-    assert "buffered diagnostic" in result.stderr.splitlines()
-    assert "shutdown diagnostic" in result.stderr.splitlines()
+    if name == "backends":
+        result = console(script, "backends")
+        assert json.loads(result.stdout) == [Plugin.name]
+    else:
+        backend = ("--backend", name) if name else ()
+        result = console(script, *SCORE_ARGS, *backend)
+        assert json.loads(result.stdout) == {"backend": name}
+    diagnostics = {"provider", "native", "child", "shutdown"}
+    if os.name == "posix":
+        diagnostics.add("buffered")
+    assert {f"{kind} diagnostic" for kind in diagnostics} <= set(result.stderr.splitlines())
 
 
 @pytest.mark.parametrize("name", ["unknown", "", "package-alias"])
@@ -167,14 +177,7 @@ def test_help_and_version_skip_discovery(plugins, monkeypatch, args):
     cli.assess_path.assert_not_called()
 
 
-@pytest.mark.parametrize("target", ["/dev/stdout", "/dev/fd/1", "file", "link"])
-def test_console_out_keeps_assessment_out_of_diagnostics(tmp_path, target):
-    if target != "file" and not Path("/dev/stdout" if target == "link" else target).exists():
-        pytest.skip("needs stdout device paths")
-    path = tmp_path / target
-    if target == "link":
-        path.symlink_to("/dev/stdout")
-    script = """
+OUT_SCRIPT = """
 from types import SimpleNamespace
 from hermes_rubric import cli
 
@@ -185,12 +188,16 @@ def assess(*args, **kwargs):
 cli.assess_path = assess
 cli.console_main()
 """
-    result = subprocess.run(
-        [sys.executable, "-E", "-s", "-B", "-c", script, "--target", "sample.md",
-         "--artifact-class", "repo-readme", "--out", str(path)],
-        cwd=Path(cli.__file__).resolve().parents[1],
-        capture_output=True, text=True, check=True, timeout=10,
-    )
+
+
+@pytest.mark.parametrize("target", ["/dev/stdout", "/dev/fd/1", "file", "link"])
+def test_console_out_keeps_assessment_out_of_diagnostics(tmp_path, target):
+    if target != "file" and not Path("/dev/stdout" if target == "link" else target).exists():
+        pytest.skip("needs stdout device paths")
+    path = tmp_path / target
+    if target == "link":
+        path.symlink_to("/dev/stdout")
+    result = console(OUT_SCRIPT, *SCORE_ARGS, "--out", str(path))
     assert result.stderr.strip() == "provider diagnostic"
     if target == "file":
         assert not result.stdout
@@ -199,25 +206,21 @@ cli.console_main()
         assert result.stdout == '{"result":"private"}'
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX libc stdout")
-def test_embedded_json_follows_restoration():
-    script = """
-import ctypes
-from hermes_rubric import cli
+@pytest.mark.skipif(os.name != "posix", reason="requires closed stdout at process startup")
+@pytest.mark.parametrize("target", [None, "/dev/stdout", "file"])
+def test_closed_stdout_never_sends_results_to_stderr(tmp_path, target):
+    path = tmp_path / target if target else None
+    args = ("--out", str(path)) if path else ()
+    result = console(OUT_SCRIPT, *SCORE_ARGS, *args, closed=True)
+    assert result.stderr.strip() == "provider diagnostic"
+    if target == "file":
+        assert path.read_text() == '{"result":"private"}'
 
-def noisy_listing():
-    ctypes.CDLL(None).puts(b"buffered diagnostic")
-    return ["synthetic"]
 
-cli.backends.list_backends = noisy_listing
-cli.main()
-ctypes.CDLL(None).fflush(None)
-print("caller")
-"""
-    result = subprocess.run(
-        [sys.executable, "-E", "-s", "-B", "-c", script, "backends"],
-        cwd=Path(cli.__file__).resolve().parents[1],
-        capture_output=True, text=True, check=True, timeout=10,
-    )
-    assert result.stdout.splitlines() == ['["synthetic"]', "caller"]
-    assert result.stderr.splitlines() == ["buffered diagnostic"]
+def test_console_out_replaces_file_even_when_stdout_appends_to_it(tmp_path):
+    path = tmp_path / "report.json"
+    path.write_text("old report")
+    with path.open("a") as output:
+        result = console(OUT_SCRIPT, *SCORE_ARGS, "--out", str(path), stdout=output)
+    assert result.stderr.strip() == "provider diagnostic"
+    assert path.read_text() == '{"result":"private"}'

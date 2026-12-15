@@ -164,6 +164,13 @@ result. An unknown name stops scoring before the target is read. Omitting
 `--backend` preserves the automatic selection order. Installing a plugin
 does not add it to that order.
 
+The installed command and `python -m hermes_rubric.cli` reserve stdout for
+JSON and route backend diagnostics to stderr. Reinstall after updating an
+editable checkout to refresh the console entry point. For Python integrations,
+prefer `assess` or `assess_path`. An embedded `cli.main()` leaves process
+streams alone. Pass `result_stream=io.StringIO()` to capture listing or
+assessment JSON separately from plugin output.
+
 ## Reference implementation
 
 See `src/hermes_rubric/backends.py` for the source-of-truth implementations of all seven built-in backends. Each is ~30-60 lines.

@@ -5,9 +5,8 @@ import json
 import os
 import sys
 from contextlib import ExitStack, contextmanager, redirect_stdout
-from io import StringIO
 from pathlib import Path
-from typing import get_args
+from typing import TextIO, get_args
 
 from . import __version__, backends
 from .assessment import assess_path
@@ -17,51 +16,61 @@ from .synthesize import load_pinned
 
 
 @contextmanager
-def _backend_diagnostics(*, console=False):
-    """Yield the JSON destination while providers and their children use stderr."""
-    stdout = sys.stdout
+def _json_destination(console: bool, result_stream: TextIO | None):
+    if not console:
+        # Never redirect host threads, subprocesses or native buffers. Callers
+        # can pass a dedicated stream to separate JSON from plugin diagnostics.
+        yield sys.stdout if result_stream is None else result_stream
+        return
+
+    # This process belongs to the command. Keep fd 1 redirected through exit
+    # so child processes, native buffers and shutdown hooks cannot reach JSON.
     with ExitStack() as stack:
-        output = stdout
-        if stdout is not None:
+        stdout = sys.stdout
+        if stdout is None:
+            # print(file=None) would otherwise expose the result on stderr.
+            output = stack.enter_context(open(os.devnull, "w"))
+        else:
             stdout.flush()
-            destination = 2
             if sys.stderr is None:
                 destination = stack.enter_context(open(os.devnull, "wb")).fileno()
-            saved = os.dup(1)
-            if console:
-                # The CLI owns this process. Keep fd 1 redirected through exit
-                # so buffered native output and shutdown hooks cannot reach JSON.
-                output = stack.enter_context(os.fdopen(
-                    saved, "w", encoding=stdout.encoding, errors=stdout.errors,
-                ))
-                os.dup2(destination, 1)
             else:
-                # Defer JSON until the caller's descriptor has been restored.
-                output = StringIO()
-                stack.callback(os.close, saved)
-                inheritable = os.get_inheritable(1)
-                # Python's flush doesn't drain C stdio. Flush on both sides of
-                # the handoff so existing caller output keeps its destination.
-                import ctypes
-                fflush = ctypes.CDLL("ucrtbase" if os.name == "nt" else None).fflush
-                fflush.argtypes = [ctypes.c_void_p]
-                fflush(None)
-                os.dup2(destination, 1)
-                stack.callback(os.dup2, saved, 1, inheritable=inheritable)
-                stack.callback(fflush, None)
-                stack.callback(stdout.flush)
+                destination = 2
+            output = stack.enter_context(os.fdopen(
+                os.dup(1), "w", encoding=stdout.encoding, errors=stdout.errors,
+            ))
+            os.dup2(destination, 1)
         with redirect_stdout(sys.stderr):
             yield output
-    if not console and stdout is not None:
-        stdout.write(output.getvalue())
+
+
+def _stdout_alias(path: Path) -> bool:
+    """Follow symlinks only up to the descriptor, never into its backing file."""
+    if os.name != "posix":
+        return False
+    # An ordinary --out file must still be replaced when stdout appends to it.
+    # Comparing inode identity would conflate that file with /dev/stdout.
+    for _ in range(40):
+        path = path.parent.resolve() / path.name
+        if str(path) in {"/dev/stdout", "/dev/fd/1", f"/proc/{os.getpid()}/fd/1"}:
+            return True
+        if not path.is_symlink():
+            return False
+        path = path.parent / path.readlink()
+    return False
 
 
 def console_main() -> None:
     """Run in a dedicated CLI process, including python -m hermes_rubric.cli."""
-    main(_console=True)
+    _run(console=True, result_stream=None)
 
 
-def main(*, _console=False) -> None:
+def main(*, result_stream: TextIO | None = None) -> None:
+    """Run in-process. Pass a separate result stream for JSON from noisy plugins."""
+    _run(console=False, result_stream=result_stream)
+
+
+def _run(*, console: bool, result_stream: TextIO | None) -> None:
     # Subcommand routing. The default ("score" — no subcommand) preserves
     # the v0.1.x argv shape exactly.
     if len(sys.argv) > 1 and sys.argv[1] == "backends":
@@ -73,7 +82,7 @@ def main(*, _console=False) -> None:
             ),
         )
         listing.parse_args(sys.argv[2:])
-        with _backend_diagnostics(console=_console) as output:
+        with _json_destination(console, result_stream) as output:
             print(json.dumps(backends.list_backends()), file=output)
         return
     if len(sys.argv) > 1 and sys.argv[1] == "render":
@@ -174,18 +183,9 @@ def main(*, _console=False) -> None:
     # Resolve stdout aliases while fd 1 still names the original destination.
     # Opening /dev/stdout after redirection would put the report in the logs.
     out_path = Path(args.out).expanduser() if args.out else None
-    to_stdout = False
-    if out_path is not None and os.name == "posix":
-        for alias in ("/dev/stdout", "/dev/fd/1", "/proc/self/fd/1"):
-            try:
-                if out_path.samefile(alias):
-                    to_stdout = True
-                    break
-            except OSError:
-                # The output path or device may not exist yet.
-                continue
+    to_stdout = console and out_path is not None and _stdout_alias(out_path)
 
-    with _backend_diagnostics(console=_console) as output:
+    with _json_destination(console, result_stream) as output:
         # Resolve explicit plugin names before reading the target. Automatic
         # selection stays limited to the two existing local backends.
         if (
