@@ -1,6 +1,7 @@
 """Stage 2: collect per-dimension evidence with explicit hedge annotation."""
 
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -58,7 +59,8 @@ def classify_source(location: str) -> str:
     """Classify a source path (optionally with a line number), never a heading."""
     if not location:
         return "other"
-    path = Path(re.sub(r":\d+(?:-\d+)?$", "", location.replace("\\", "/")).lower())
+    logical_path = re.sub(r":\d+(?:-\d+)?$", "", location.replace("\\", "/"))
+    path = Path(posixpath.normpath(logical_path).lower())
     name = path.name
     if _README_PAT.match(name):
         return "readme"
@@ -286,8 +288,11 @@ def _sectionize_evidence(
         match = _NUMBERED_SECTION.match(title)
         key = f"S{match.group(1)}" if match else f"S{ordinal}"
         pointer_id = f"{key}:E1"
-        if prefix + pointer_id in sections:
-            pointer_id = f"{key}:E{ordinal}"
+        # The preamble already owns S0:E1 when numbering starts at zero.
+        suffix = max(2, ordinal)
+        while prefix + pointer_id in sections:
+            pointer_id = f"{key}:E{suffix}"
+            suffix += 1
         end = headings[ordinal].start() if ordinal < len(headings) else len(text)
         add(pointer_id, title, text[heading.start():end])
 

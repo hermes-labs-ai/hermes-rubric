@@ -44,9 +44,13 @@ and truncation notices stay outside citable sections. A directory citation
 includes a relative path, and references in multi-file targets are scoped to
 their file. Treat section IDs as opaque and local to an assessment.
 
-The [source classifier](../src/hermes_rubric/evidence.py) uses the path for
-`assess_path` and the caller-supplied logical name for `assess`. Headings and
-model labels cannot assign authority. Unrecognized names, including unnamed
+The [source classifier](../src/hermes_rubric/evidence.py) uses a standalone
+file’s resolved name and immediate parent. For directories it uses the
+resolved root name and each relative member path. Assess the directory if
+a higher-level folder distinguishes test fixtures from implementation files.
+This excludes enclosing checkout paths from the source classification.
+For `assess`, the caller supplies the logical name. Headings and model labels
+cannot assign authority. Unrecognized names, including unnamed
 text and standalone Markdown posts, receive `other`. A logical name is a
 caller assertion. A source class describes a file role and cannot establish
 that code executed or that a quote supports a particular claim.

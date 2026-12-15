@@ -353,3 +353,37 @@ if __name__ == "__main__":
         print(json.dumps(report))
         failed |= bool(report["violations"])
     sys.exit(int(failed))
+
+
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("parent", ["tests", "docs"])
+def test_source_role_ignores_unrelated_and_cancelled_ancestors(tmp_path, monkeypatch, parent, batch):
+    checkout = tmp_path / parent / "checkout"
+    folder = checkout / "src"
+    folder.mkdir(parents=True)
+    (checkout / parent).mkdir()
+    file = folder / "box.py"
+    file.write_text("assert ready")
+    monkeypatch.chdir(checkout)
+    restricted = copy.deepcopy(RUBRIC)
+    for dim in restricted["dimensions"]:
+        dim["allowed_source_classes"] = ["test"]
+    for target in (file, folder):
+        relative = target.relative_to(checkout)
+        for spelling in (target, relative, Path(parent) / ".." / relative):
+            result = replay(spelling, "assert ready", "test", batch=batch)
+            assert observe(result) == (("code",), 9, len(IDS))
+            result = replay(spelling, "assert ready", "test", batch=batch, rubric=restricted)
+            assert observe(result) == ((), 3, 0)
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_preamble_and_repeated_zero_headings_have_distinct_pointers(tmp_path, batch):
+    file = tmp_path / "README.md"
+    file.write_text("intro text\n# 0. Overview\nfirst claim\n# 0. Scope\nsecond claim\n")
+    ids = set()
+    for quote in ("intro text", "first claim", "second claim"):
+        result = replay(file, quote, "test", batch=batch)
+        assert observe(result) == (("readme",), 6, 0)
+        ids.add(result.evidence_citations[0]["citations"][0]["evidence_id"])
+    assert len(ids) == 3

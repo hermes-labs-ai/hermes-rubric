@@ -24,6 +24,8 @@ class LoadedInput:
     loader_limitations: tuple[str, ...] = ()
     directory: bool = False
     source_spans: tuple[SourceSpan, ...] | None = None
+    # Keep the caller's path for receipts. Classify only the assessed scope.
+    evidence_name: str | None = None
 
     def coverage(self, window_bytes: int) -> CoverageReport:
         if isinstance(window_bytes, bool) or not isinstance(window_bytes, int) or window_bytes < 1:
@@ -89,6 +91,7 @@ def load_target_path(
         return LoadedInput(
             content=content,
             display_name=str(path),
+            evidence_name="/".join(path.resolve().parts[-2:]),
             total_bytes=content_bytes,
             total_sources=1,
             considered_sources=1,
@@ -153,6 +156,7 @@ def load_target_path(
         total_sources=len(eligible),
         considered_sources=len(spans),
         source_spans=tuple(spans),
+        evidence_name=path.resolve().name,
         loader_limitations=tuple(limitations),
         directory=True,
     )

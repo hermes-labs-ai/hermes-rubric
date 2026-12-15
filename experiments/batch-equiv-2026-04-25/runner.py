@@ -22,7 +22,6 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 from hermes_rubric import __version__
 from hermes_rubric import backends as backends_mod
@@ -31,8 +30,8 @@ from hermes_rubric.evidence import (
     _EVIDENCE_PROMPT_TEMPLATE,
     collect_evidence,
     read_context,
-    read_target,
 )
+from hermes_rubric.inputs import load_target_path
 from hermes_rubric.score import (
     _BATCHED_SCORE_PROMPT_TEMPLATE,
     _SCORE_PROMPT_TEMPLATE,
@@ -137,7 +136,7 @@ def freeze_phase(targets: list[str], backend: str) -> None:
             continue
 
         print(f"[freeze] {tid}: synthesize + evidence", file=sys.stderr)
-        target_content, resolved_target = read_target(spec["target"])
+        target = load_target_path(spec["target"])
         context_content = read_context(spec["context"])
 
         rubric = synthesize(
@@ -150,14 +149,15 @@ def freeze_phase(targets: list[str], backend: str) -> None:
 
         evidence = collect_evidence(
             rubric=rubric,
-            target_content=target_content,
-            target_path=resolved_target,
+            target_content=target.content,
+            target_path=target.evidence_name,
+            source_spans=target.source_spans,
             backend=backend,
             batch=False,
         )
         evidence_path.write_text(json.dumps(evidence, indent=2))
         # Also stash target excerpt for sub-exp B reproduction
-        (tdir / "target.txt").write_text(target_content)
+        (tdir / "target.txt").write_text(target.content)
         print(f"[freeze] {tid}: rubric={len(rubric['dimensions'])} dims, "
               f"evidence={sum(1 for e in evidence if e.get('evidence_found'))} found",
               file=sys.stderr)
@@ -244,7 +244,12 @@ def _run_score_only(tid: str, mode: str, rep: int, phase: str, backend: str) -> 
 
 
 def _run_end_to_end(tid: str, mode: str, rep: int, phase: str, backend: str) -> dict:
-    rubric, _frozen_evidence, target = load_frozen(tid, backend)
+    rubric, _frozen_evidence, frozen_target = load_frozen(tid, backend)
+    # Reconstruct source boundaries from the files, never from in-band headers.
+    target = load_target_path(TARGETS[tid]["target"])
+    if target.content != frozen_target:
+        raise ValueError(f"{tid}: current input differs from the frozen target. "
+                         "Restore the original files before collecting evidence.")
     started = time.monotonic()
     started_iso = now_iso()
 
@@ -258,7 +263,8 @@ def _run_end_to_end(tid: str, mode: str, rep: int, phase: str, backend: str) -> 
     backends_mod.call = counting_call
     try:
         evidence = collect_evidence(
-            rubric=rubric, target_content=target, target_path=tid,
+            rubric=rubric, target_content=target.content, target_path=target.evidence_name,
+            source_spans=target.source_spans,
             backend=backend, batch=(mode == "batched"),
         )
         scores = score_dimensions(

@@ -196,7 +196,7 @@ def _run_assessment(
         evidence_list = collect_evidence(
             rubric=selected_rubric,
             target_content=target_input.content,
-            target_path=target_input.display_name,
+            target_path=target_input.evidence_name or target_input.display_name,
             source_spans=target_input.source_spans,
             backend=selected_backend,
             batch=batch,
