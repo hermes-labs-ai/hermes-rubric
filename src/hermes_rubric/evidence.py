@@ -403,6 +403,13 @@ def _extract_json_array(text: str, expected_dim_ids: set[str]) -> list[dict[str,
     if not isinstance(arr, list):
         raise BatchParseError(f"batched response is not a JSON array: {text[:200]}")
 
+    return _match_batch_rows(arr, expected_dim_ids)
+
+
+def _match_batch_rows(
+    arr: list[Any], expected_dim_ids: set[str]
+) -> list[dict[str, Any]]:
+    """Select exactly one row per requested dimension, ignoring unrelated extras."""
     matched = [
         item for item in arr
         if isinstance(item, dict) and isinstance(item.get("dim_id"), str)
