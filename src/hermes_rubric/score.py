@@ -99,10 +99,11 @@ def _pin_dimension_identity(
 
 def _apply_clamps(s: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
     """Apply hedge / no-evidence / self-marketing clamps. Mirrors original loop body."""
-    if ev.get("hedge") and (s["score"] < 3 or s["score"] > 7):
-        s["score"] = max(3, min(7, s["score"]))
+    if ev.get("hedge"):
         s["hedge_applied"] = True
-        s["score_rationale"] += " [Score clamped to [3,7] due to low-confidence evidence.]"
+        if s["score"] < 3 or s["score"] > 7:
+            s["score"] = max(3, min(7, s["score"]))
+            s["score_rationale"] += " [Score clamped to [3,7] due to low-confidence evidence.]"
     if not ev.get("evidence_found") and s["score"] > 3:
         s["score"] = 3
         s["score_rationale"] += " [Score capped at 3: no evidence found.]"

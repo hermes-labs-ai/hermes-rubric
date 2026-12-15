@@ -163,6 +163,36 @@ def test_per_dimension_omitted_fields_still_apply_hedge_clamp():
     assert "clamped" in scores[0]["score_rationale"]
 
 
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("found, expected", [(True, 5), (False, 3)])
+def test_in_range_score_preserves_evidence_hedge(batch, found, expected):
+    """An evidence hedge still applies when the model proposes an in-range score."""
+    from hermes_rubric import score as score_mod
+
+    rubric = _make_rubric()
+    rubric["dimensions"] = rubric["dimensions"][:2]
+    thin = _make_evidence("dim_1", confidence="low", hedge=True, found=found)
+    if not found:
+        thin["citations"] = []
+    responses = [_make_score_response("dim_1", 5), _make_score_response("dim_2", 5)]
+    if batch:
+        responses = [json.dumps([json.loads(raw) for raw in reversed(responses)])]
+
+    with patch.object(score_mod.backends, "call", side_effect=responses) as call:
+        scores = score_mod.score_dimensions(
+            rubric, [thin, _make_evidence("dim_2")], backend="stub", batch=batch,
+        )
+
+    assert call.call_count == (1 if batch else 2)
+    assert [s["score"] for s in scores] == [expected, 5]
+    assert [s["hedge_applied"] for s in scores] == [True, False]
+    assert "clamped" not in scores[0]["score_rationale"]
+    aggregate = score_mod.compute_aggregate(rubric, scores)
+    assert aggregate["hedge_dims"] == ["Evidence Grounding"]
+    assert "Evidence Grounding" in aggregate["hedge_note"]
+    assert [d["hedge"] for d in aggregate["dim_summaries"]] == [True, False]
+
+
 def test_aggregate_weighted():
     """Aggregate respects dimension weights."""
     from hermes_rubric import score as score_mod
