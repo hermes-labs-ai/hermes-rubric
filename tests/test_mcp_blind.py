@@ -5,6 +5,7 @@ import os
 
 import pytest
 
+from hermes_rubric import mcp_blind
 from hermes_rubric.mcp_blind import ExperimentError, grade, main, prepare, replay
 
 
@@ -572,9 +573,9 @@ def test_verify_handles_recursion_after_json_loading(
     def exhausted(*args):
         raise RecursionError("private result")
 
-    monkeypatch.setattr(f"hermes_rubric.mcp_blind.{stage}", exhausted)
+    monkeypatch.setattr(mcp_blind, stage, exhausted)
     with pytest.raises(SystemExit, match="2"):
-        main(args)
+        mcp_blind.main(args)
     result = capsys.readouterr()
     assert not result.out and "nested too deeply" in result.err
     assert "private result" not in result.err and "Traceback" not in result.err

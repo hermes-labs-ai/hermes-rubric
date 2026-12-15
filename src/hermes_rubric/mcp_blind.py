@@ -545,7 +545,7 @@ def _verify_run(args: argparse.Namespace) -> dict:
     def check(name: str, derived: Any) -> None:
         _require(
             _dump(files[name]) == _dump(derived),
-            f"saved {name} does not match the reconstructed run",
+            f"saved {name} file does not match the reconstructed run",
         )
 
     packets, key = prepare(files["traces"], files["suite"], args.seed)
