@@ -48,7 +48,8 @@ def run(monkeypatch, *args):
 
 
 def score(monkeypatch, name):
-    run(monkeypatch, "--target", "sample.md", "--artifact-class", "repo-readme", "--backend", name)
+    backend = ("--backend", name) if name is not None else ()
+    run(monkeypatch, "--target", "sample.md", "--artifact-class", "repo-readme", *backend)
 
 
 def test_backends_lists_registered_names_without_target(plugins, monkeypatch, capsys):
@@ -70,6 +71,20 @@ def test_explicit_plugin_passes_registered_name_unchanged(plugins, monkeypatch):
     score(monkeypatch, Plugin.name)
     cli.assess_path.assert_called_once()
     assert cli.assess_path.call_args.kwargs["backend"] == Plugin.name
+
+
+@pytest.mark.parametrize("name", [Plugin.name, "claude-cli", None])
+def test_noisy_assessment_preserves_score_json(plugins, monkeypatch, capsys, name):
+    def assess(*args, **kwargs):
+        print("provider diagnostic")
+        return cli.assess_path.return_value
+
+    cli.assess_path.side_effect = assess
+    score(monkeypatch, name)
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {}
+    assert "provider diagnostic" in captured.err
+    assert cli.assess_path.call_args.kwargs["backend"] == name
 
 
 @pytest.mark.parametrize("name", ["unknown", "", "package-alias"])

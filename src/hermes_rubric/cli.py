@@ -140,22 +140,25 @@ def main() -> None:
             print(f"[hermes-rubric] {msg}", file=sys.stderr)
 
     try:
-        result = assess_path(
-            args.target,
-            intent=args.intent,
-            context_path=args.context,
-            target_type=args.target_type,
-            rubric=pinned_rubric,
-            artifact_class=args.artifact_class,
-            backend=args.backend,
-            batch=args.batch,
-            target_window_bytes=args.target_window_bytes,
-            context_window_bytes=args.context_window_bytes,
-            scope_class=args.scope_class,
-            intent_debias=args.intent_debias,
-            _progress=log,
-            _rubric_provenance=rubric_provenance,
-        )
+        # Lazy plugin imports and backend calls can both print diagnostics.
+        # Reserve stdout for the final assessment across all selection modes.
+        with redirect_stdout(sys.stderr):
+            result = assess_path(
+                args.target,
+                intent=args.intent,
+                context_path=args.context,
+                target_type=args.target_type,
+                rubric=pinned_rubric,
+                artifact_class=args.artifact_class,
+                backend=args.backend,
+                batch=args.batch,
+                target_window_bytes=args.target_window_bytes,
+                context_window_bytes=args.context_window_bytes,
+                scope_class=args.scope_class,
+                intent_debias=args.intent_debias,
+                _progress=log,
+                _rubric_provenance=rubric_provenance,
+            )
     except AssessmentError as exc:
         if exc.stage in {"backend", "input"}:
             print(f"ERROR: {exc}", file=sys.stderr)
