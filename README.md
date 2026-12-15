@@ -279,7 +279,7 @@ For evaluation or deployment engineering around a specific application, contact 
 
 ## Integration examples
 
-[Measure MCP behavior](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/mcp-behavior.md) with captured calls, blind tool choices and paired no-tool controls.
+[Measure MCP behavior](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/mcp-behavior.md) with captured calls, blind tool choices and paired no-tool controls. [Verify a sample study offline](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/mcp-behavior.md#verify-a-sample-study-offline) with just Python.
 
 - [Grade support handoffs in Promptfoo](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/promptfoo/)
 - [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
