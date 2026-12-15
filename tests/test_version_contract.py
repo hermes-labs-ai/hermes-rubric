@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.metadata
+import json
 import os
 import re
 import subprocess
@@ -10,6 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from hermes_rubric import __version__
 from hermes_rubric.receipt import build_receipt
@@ -71,3 +73,20 @@ def test_installed_distribution_metadata_matches_runtime():
         pytest.skip("distribution metadata is absent in a source-only checkout")
 
     assert installed_version == __version__
+
+
+def test_citation_and_package_metadata_agree_with_runtime():
+    citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+    assert citation["version"] == __version__
+    assert citation["preferred-citation"]["version"] == __version__
+    metadata = json.loads((ROOT / "codemeta.json").read_text(encoding="utf-8"))
+    assert metadata["version"] == __version__
+
+
+def test_sbom_identifies_the_current_distribution():
+    sbom = json.loads((ROOT / "sbom.cdx.json").read_text(encoding="utf-8"))
+    root = sbom["metadata"]["component"]
+    purl = f"pkg:pypi/hermes-rubric@{__version__}"
+    assert root["version"] == __version__
+    assert root["purl"] == root["bom-ref"] == purl
+    assert any(entry["ref"] == purl for entry in sbom["dependencies"])

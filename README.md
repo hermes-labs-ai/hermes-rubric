@@ -268,6 +268,7 @@ For evaluation or deployment engineering around a specific application, contact 
 - [Backends](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md)
 - [CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/CLI.md)
 - [Benchmarks and evidence limits](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BENCHMARKS.md)
+- [v1.3.3 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/RELEASE-NOTES-v1.3.3.md)
 - [v1.3.2 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/RELEASE-NOTES-v1.3.2.md)
 - [v1.3.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.1)
 - [v1.3.0 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.0)
