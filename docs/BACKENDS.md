@@ -116,7 +116,8 @@ from hermes_rubric import backends
 result = backends.call("Score this artifact", backend="my-backend")
 ```
 
-Runtime-registered names do not extend the CLI's fixed `--backend` choices.
+Registration lasts for the current Python process. A separate CLI process
+needs the adapter installed as a plugin in its own environment.
 
 ## Distributing as a plugin package
 
@@ -131,6 +132,37 @@ my-backend = "my_pkg.backend:MyBackend"
 Users `pip install` your package, and Hermes Rubric imports the entry point when
 it first looks up or lists backends, including built-in backends. Install backend
 plugins only from sources you trust.
+
+### Choose an installed backend from the CLI
+
+Use a CLI installed from this source checkout. The [published CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/cli.py)
+restricts `--backend` to built-ins. To check which interface you have, look for
+`backends` under **Other commands** in `hermes-rubric --help`.
+
+Install only trusted plugins. Listing names imports the installed entry
+points and can run their initialization code. Use the same Python environment
+for the CLI and your plugin. To list names without an assessment, run
+
+```bash
+hermes-rubric backends
+```
+
+The JSON array contains registered names in sorted order. Check stderr for
+plugin loading warnings. A name means the backend registered successfully.
+The command does not probe credentials, model availability or connectivity.
+
+After reviewing the inputs and the plugin's data handling, select its
+registered `name` exactly as listed. For example, with the adapter above
+installed as a plugin and `my-backend` in the array, run
+
+```bash
+hermes-rubric --backend my-backend --target README.md --artifact-class repo-readme
+```
+
+The command writes one assessment to stdout. Check `receipt.backend` in the
+result. An unknown name stops scoring before the target is read. Omitting
+`--backend` preserves the automatic selection order. Installing a plugin
+does not add it to that order.
 
 ## Reference implementation
 

@@ -1,0 +1,99 @@
+"""Offline CLI coverage for the lazy backend registry."""
+
+import json
+import sys
+from types import SimpleNamespace
+from typing import get_args
+from unittest.mock import Mock
+
+import pytest
+
+from hermes_rubric import backends, cli
+
+
+class Plugin:
+    name = "MixedCase-plugin"
+
+    def availability(self):
+        pytest.fail("listing or selecting a backend must not probe it")
+
+    def model_id(self):
+        return "synthetic"
+
+    def call(self, prompt, max_tokens):
+        pytest.fail("unexpected provider call")
+
+
+@pytest.fixture
+def plugins(monkeypatch):
+    # Keep both the registry and its lazy-load state local to each invocation.
+    monkeypatch.setattr(backends, "_REGISTRY", {})
+    monkeypatch.setattr(backends, "_ENTRY_POINTS_LOADED", False)
+    for name in (*get_args(backends.BackendName), "manual"):
+        backend = Plugin()
+        backend.name = name
+        backends.register(backend)
+    entry = SimpleNamespace(name="package-alias", load=Mock(return_value=Plugin))
+    discover = Mock(return_value=[entry])
+    monkeypatch.setattr("importlib.metadata.entry_points", discover)
+    monkeypatch.setattr(backends, "detect", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(cli, "assess_path", Mock())
+    cli.assess_path.return_value.to_json.return_value = "{}"
+    return discover
+
+
+def run(monkeypatch, *args):
+    monkeypatch.setattr(sys, "argv", ["hermes-rubric", *args])
+    cli.main()
+
+
+def score(monkeypatch, name):
+    run(monkeypatch, "--target", "sample.md", "--artifact-class", "repo-readme", "--backend", name)
+
+
+def test_backends_lists_registered_names_without_target(plugins, monkeypatch, capsys):
+    def load():
+        print("fixture startup")
+        return Plugin
+
+    plugins.return_value[0].load.side_effect = load
+    run(monkeypatch, "backends")
+    names = [*get_args(backends.BackendName), "manual", Plugin.name]
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == sorted(names)
+    assert "fixture startup" in captured.err
+    plugins.assert_called_once_with(group="hermes_rubric.backends")
+    cli.assess_path.assert_not_called()
+
+
+def test_explicit_plugin_passes_registered_name_unchanged(plugins, monkeypatch):
+    score(monkeypatch, Plugin.name)
+    cli.assess_path.assert_called_once()
+    assert cli.assess_path.call_args.kwargs["backend"] == Plugin.name
+
+
+@pytest.mark.parametrize("name", ["unknown", "", "package-alias"])
+def test_invalid_backend_never_falls_back(plugins, monkeypatch, name):
+    with pytest.raises(SystemExit) as exc:
+        score(monkeypatch, name)
+    assert exc.value.code == 2
+    cli.assess_path.assert_not_called()
+    backends.detect.assert_not_called()
+
+
+def test_broken_plugin_never_falls_back(plugins, monkeypatch):
+    plugins.return_value[0].load.side_effect = ImportError("broken plugin")
+    with pytest.warns(UserWarning, match="broken plugin"), pytest.raises(SystemExit) as exc:
+        score(monkeypatch, "package-alias")
+    assert exc.value.code == 2
+    cli.assess_path.assert_not_called()
+    backends.detect.assert_not_called()
+
+
+@pytest.mark.parametrize("args", [("--help",), ("--version",), ("backends", "--help")])
+def test_help_and_version_skip_discovery(plugins, monkeypatch, args):
+    with pytest.raises(SystemExit) as exc:
+        run(monkeypatch, *args)
+    assert exc.value.code == 0
+    plugins.assert_not_called()
+    cli.assess_path.assert_not_called()

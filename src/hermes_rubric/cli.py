@@ -1,19 +1,40 @@
 """hermes-rubric CLI entry point."""
 
 import argparse
+import json
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
+from typing import get_args
 
-from . import __version__
+from . import __version__, backends
 from .assessment import assess_path
 from .errors import AssessmentError
 from .preambles import SCOPE_CHOICES
 from .synthesize import load_pinned
 
 
+def _backend_names() -> list[str]:
+    # A plugin may print a startup notice when its entry point is imported.
+    # Keep those diagnostics out of CLI JSON.
+    with redirect_stdout(sys.stderr):
+        return backends.list_backends()
+
+
 def main() -> None:
     # Subcommand routing. The default ("score" — no subcommand) preserves
     # the v0.1.x argv shape exactly.
+    if len(sys.argv) > 1 and sys.argv[1] == "backends":
+        listing = argparse.ArgumentParser(
+            prog="hermes-rubric backends",
+            description=(
+                "List registered backend names as JSON. Imports installed backend plugins. "
+                "Only install trusted plugins. Does not test provider availability."
+            ),
+        )
+        listing.parse_args(sys.argv[2:])
+        print(json.dumps(_backend_names()))
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "render":
         from . import report
         sys.exit(report.main(sys.argv[2:]))
@@ -24,7 +45,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         prog="hermes-rubric",
         description="Evidence-first structured scoring. Synthesizes rubric, collects evidence, then scores.",
-        epilog="Other commands: render RESULT [--out REPORT.md] (offline Markdown); kappa (agreement).",
+        epilog="Other commands: backends (registered names), render RESULT [--out REPORT.md] (offline Markdown); kappa (agreement).",
     )
     parser.add_argument(
         "--version",
@@ -38,13 +59,12 @@ def main() -> None:
     parser.add_argument("--out", default=None, help="Output JSON file path. Defaults to stdout.")
     parser.add_argument(
         "--backend",
-        choices=[
-            "claude-cli", "ollama-local", "dashscope-qwen",
-            "google-gemini", "openai", "openai-sdk", "google-genai",
-        ],
-        default=None,
-        help="Force a specific backend (default: auto-detect). Plugins registered "
-             "via the `hermes_rubric.backends` entry-point group can also be used.",
+        metavar="NAME",
+        help=(
+            "Select a built-in backend (" + ", ".join(get_args(backends.BackendName)) + ") "
+            "or a trusted installed plugin by registered name. Run 'hermes-rubric backends' "
+            "to list names. Automatic selection only tries claude-cli then ollama-local."
+        ),
     )
     parser.add_argument("--verbose", action="store_true", help="Print stage progress to stderr")
     parser.add_argument("--batch", action="store_true",
@@ -105,6 +125,15 @@ def main() -> None:
             args.intent = f"Score against the {args.artifact_class} class template."
         if not args.context:
             args.context = args.target  # use target as its own context for evidence collection
+
+    # Keep plugin discovery out of help, unrelated commands and implicit
+    # selection. A miss must fail before reading the target or auto-detecting.
+    if (
+        args.backend is not None
+        and args.backend not in get_args(backends.BackendName)
+        and (not args.backend or args.backend not in _backend_names())
+    ):
+        parser.error(f"unknown backend {args.backend!r}. Run 'hermes-rubric backends' to list registered names.")
 
     def log(msg: str) -> None:
         if args.verbose:
