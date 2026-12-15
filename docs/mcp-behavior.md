@@ -87,6 +87,39 @@ Give the participant one packet at a time in a fresh context, with no other tool
 
 Only exact recorded calls can receive a successful reply. Valid alternative arguments can miss the replay. Inspect those cases and run a controlled follow-up before blaming a tool. Report correct calls, replay coverage and paired answer changes together. An agent can answer correctly without a tool. A no-tool result measures the specified task and supplied context only.
 
+## Verify a saved experiment
+
+A grading receipt hashes the key it was given. If someone edits a reference
+answer and grades again, the new receipt can match the edited key even
+though the original suite says something else. Before comparing results,
+rebuild the study from your retained traces, suite, seed and responses.
+
+Use an environment with this checkout installed. The
+[1.3.2 CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/mcp_blind.py)
+does not include `verify`. From the checkout root, set `run_dir` to the
+experiment directory printed above if you are in a new shell.
+
+```sh
+python -m hermes_rubric.mcp_blind verify   --traces examples/mcp/traces.json --suite examples/mcp/suite.json --seed 42   --packets "${run_dir:?}/packets.json" --key "$run_dir/key.json"   --choices "$run_dir/choices.json" --followups "$run_dir/followups.json"   --answers "$run_dir/answers.json" --report "$run_dir/paired.json"
+```
+
+The [verifier](../src/hermes_rubric/mcp_blind.py) reconstructs the original
+packets and private key, replays the recorded choices and grades the saved
+answers. It compares every field of the packets, key, follow-ups and report.
+It runs offline and writes no study files. JSON whitespace and object key
+order can change. Array order and JSON types matter.
+
+Success prints `status` set to `verified`, a schema version and a
+`run_sha256` digest covering the seed and all input files as parsed JSON.
+Keep that digest separately with the study record. On a later check, append
+`--expect-sha256 "$expected_digest"` using the previously recorded value.
+A mismatch or unreadable input exits with code 2 and prints no receipt.
+
+A successful check establishes consistency with the supplied inputs. It
+cannot establish who produced the responses, whether a participant saw
+the intended packet, or whether the reference answers were sound. Without
+an independent digest, a different, internally consistent run can pass.
+
 ## Evidence by dimension
 
 The failure references below link to the [calibration taxonomy](../calibration/failure-mode-taxonomy.md). The deterministic checks are deliberately narrow.
