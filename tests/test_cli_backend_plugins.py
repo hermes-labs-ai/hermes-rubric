@@ -1,6 +1,8 @@
 """Offline CLI coverage for the lazy backend registry."""
 
 import json
+import os
+import subprocess
 import sys
 from types import SimpleNamespace
 from typing import get_args
@@ -85,6 +87,31 @@ def test_noisy_assessment_preserves_score_json(plugins, monkeypatch, capsys, nam
     assert json.loads(captured.out) == {}
     assert "provider diagnostic" in captured.err
     assert cli.assess_path.call_args.kwargs["backend"] == name
+
+
+@pytest.mark.parametrize("command", ["backends", "score"])
+def test_inherited_stdout_keeps_cli_json_clean(plugins, monkeypatch, capfd, command):
+    def noisy_call(*args, **kwargs):
+        os.write(1, b"native diagnostic\n")
+        subprocess.run(
+            [sys.executable, "-I", "-S", "-c", "print('child diagnostic')"],
+            check=True, timeout=10,
+        )
+        return Plugin if command == "backends" else cli.assess_path.return_value
+
+    if command == "backends":
+        plugins.return_value[0].load.side_effect = noisy_call
+        run(monkeypatch, "backends")
+        expected = sorted([*get_args(backends.BackendName), "manual", Plugin.name])
+    else:
+        cli.assess_path.side_effect = noisy_call
+        score(monkeypatch, Plugin.name)
+        expected = {}
+
+    captured = capfd.readouterr()
+    assert json.loads(captured.out) == expected
+    assert "native diagnostic" in captured.err
+    assert "child diagnostic" in captured.err
 
 
 @pytest.mark.parametrize("name", ["unknown", "", "package-alias"])

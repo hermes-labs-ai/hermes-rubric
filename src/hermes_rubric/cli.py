@@ -2,8 +2,9 @@
 
 import argparse
 import json
+import os
 import sys
-from contextlib import redirect_stdout
+from contextlib import ExitStack, contextmanager, redirect_stdout
 from pathlib import Path
 from typing import get_args
 
@@ -14,10 +15,32 @@ from .preambles import SCOPE_CHOICES
 from .synthesize import load_pinned
 
 
+@contextmanager
+def _backend_diagnostics():
+    """Keep Python prints and inherited subprocess output off the CLI JSON stream."""
+    # redirect_stdout handles Python streams (including test captures), but a
+    # provider CLI inherits descriptor 1. Restore both even on assessment errors.
+    stdout = sys.stdout
+    with ExitStack() as stack:
+        if stdout is not None:
+            stdout.flush()
+            inheritable = os.get_inheritable(1)
+            # With stderr closed, discard diagnostics instead of leaking them
+            # into the result or duplicating stdout back onto itself.
+            destination = 2
+            if sys.stderr is None:
+                destination = stack.enter_context(open(os.devnull, "wb")).fileno()
+            saved = os.dup(1)
+            stack.callback(os.close, saved)
+            os.dup2(destination, 1)
+            stack.callback(os.dup2, saved, 1, inheritable=inheritable)
+            stack.callback(stdout.flush)
+        with redirect_stdout(sys.stderr):
+            yield
+
+
 def _backend_names() -> list[str]:
-    # A plugin may print a startup notice when its entry point is imported.
-    # Keep those diagnostics out of CLI JSON.
-    with redirect_stdout(sys.stderr):
+    with _backend_diagnostics():
         return backends.list_backends()
 
 
@@ -142,7 +165,7 @@ def main() -> None:
     try:
         # Lazy plugin imports and backend calls can both print diagnostics.
         # Reserve stdout for the final assessment across all selection modes.
-        with redirect_stdout(sys.stderr):
+        with _backend_diagnostics():
             result = assess_path(
                 args.target,
                 intent=args.intent,
