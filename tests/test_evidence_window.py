@@ -269,3 +269,33 @@ def test_large_target_window_does_not_expand_stage_1_context(tmp_path, monkeypat
     cli.main()
 
     assert windows == {"context": 8000, "target": 25000}
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_uncited_positive_claim_gets_no_evidence_cap(batch):
+    from hermes_rubric import evidence, score
+
+    dims = [_dimension("empty"), _dimension("missing"), _dimension("null")]
+    responses = [_evidence(dim["id"]) for dim in dims]
+    del responses[1]["citations"]
+    responses[2]["citations"] = None
+    replies = [json.dumps(responses)] if batch else [json.dumps(row) for row in responses]
+    with patch.object(evidence.backends, "call", side_effect=replies):
+        rows = evidence.collect_evidence(
+            rubric={"dimensions": dims},
+            target_content="marker inspected",
+            target_path="paper.md",
+            backend="stub",
+            batch=batch,
+        )
+
+    assert len(rows) == len(dims)
+    for row in rows:
+        assert row["citations"] == []
+        assert row["evidence_found"] is False
+        assert row["confidence"] == "low"
+        assert row["hedge"] is True
+        # The no-evidence ceiling is defined by score._apply_clamps.
+        result = score._apply_clamps({"score": 10, "score_rationale": ""}, row)
+        assert result["score"] == 3
+        assert result["citation_source_weight"] == 0

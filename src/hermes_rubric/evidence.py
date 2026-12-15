@@ -347,7 +347,7 @@ def _normalize_evidence(
             else:
                 c["source_class"] = "other"
             accepted_citations.append(c)
-    if citations and not accepted_citations:
+    if not accepted_citations and (citations or ev.get("evidence_found")):
         ev["evidence_found"] = False
         ev["confidence"] = "low"
         ev["hedge"] = True
