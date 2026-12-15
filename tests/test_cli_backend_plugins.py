@@ -47,14 +47,16 @@ def plugins(monkeypatch):
     return discover
 
 
+SCORE_ARGS = ("--target", "sample.md", "--artifact-class", "repo-readme")
+
+
 def run(monkeypatch, *args):
     monkeypatch.setattr(sys, "argv", ["hermes-rubric", *args])
     cli.main()
 
 
 def score(monkeypatch, name):
-    backend = ("--backend", name) if name is not None else ()
-    run(monkeypatch, "--target", "sample.md", "--artifact-class", "repo-readme", *backend)
+    run(monkeypatch, *SCORE_ARGS, "--backend", name)
 
 
 def test_backends_lists_registered_names_without_target(plugins, monkeypatch, capsys):
@@ -72,10 +74,7 @@ def test_explicit_plugin_passes_registered_name_unchanged(plugins, monkeypatch):
     assert cli.assess_path.call_args.kwargs["backend"] == Plugin.name
 
 
-SCORE_ARGS = ("--target", "sample.md", "--artifact-class", "repo-readme")
-
-
-@pytest.mark.parametrize("listing", [True, False])
+@pytest.mark.parametrize("listing", [True, False], ids=["backends", "score"])
 def test_embedded_results_leave_host_stdout_alone(plugins, monkeypatch, capfd, listing):
     def noisy_call(*args, **kwargs):
         thread = Thread(target=print, args=("host thread",))
