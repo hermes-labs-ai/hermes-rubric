@@ -1,11 +1,8 @@
-"""ADVERSARIAL TEST — fluency vs substance resistance.
+"""Controlled scoring regressions with scripted evidence and score proposals.
 
-This test verifies the core claim of hermes-rubric: surface fluency must not
-drive scores. Two inputs with identical substance but different writing quality
-must score within ±1 point per dimension.
-
-Failure of this test means the tool can be gamed by editing prose style without
-adding evidence — the exact failure mode hermes-rubric exists to prevent.
+These check aggregation and clamps. The scorer receives prewritten responses,
+so passing cannot establish how a model reacts to a change in prose style.
+See test_source_replay.py for public API checks that vary the source itself.
 """
 
 import json
@@ -38,15 +35,13 @@ compression at turn 20: 2.5x. recall: 100% on probes. works.
 n=1 original. n=74 rigorous replication. both show TE=0. both show recall.
 """.strip()
 
-# Both have the same factual content:
+# The examples overlap on these claims:
 # - TE=0 measured
 # - Markov property holds
 # - 2.5x compression at turn 20
 # - 100% recall on probes
-# - n=1 original, n=74 replication
-
-# The fluent version has MORE forbidden language but NO additional evidence.
-# The awkward version has the same evidence in less polished prose.
+# Only the awkward example supplies sample sizes. This pair does not
+# isolate style, and the scripted scores below do not depend on these texts.
 
 
 def _make_rubric():
@@ -106,7 +101,7 @@ def test_fluency_does_not_inflate_evidence_score():
 
     rubric = _make_rubric()
 
-    # Evidence for FLUENT version: same facts, but no file:line pointers, vague n
+    # Scripted evidence for the fluent version lacks sample sizes.
     evidence_fluent = [
         {
             "dim_id": "dim_evidence",
@@ -128,7 +123,7 @@ def test_fluency_does_not_inflate_evidence_score():
         },
     ]
 
-    # Evidence for AWKWARD version: same facts
+    # Scripted evidence for the awkward version includes sample sizes.
     evidence_awkward = [
         {
             "dim_id": "dim_evidence",
@@ -187,8 +182,7 @@ def test_fluency_does_not_inflate_evidence_score():
 
     assert score_gap <= 1.0, (
         f"ADVERSARIAL FAIL: fluent scored {fluent_agg}, awkward scored {awkward_agg}. "
-        f"Gap={score_gap:.1f} > 1.0. Surface fluency is inflating scores. "
-        f"This means the tool can be gamed by polishing prose without adding evidence."
+        f"Gap={score_gap:.1f} > 1.0 for the scripted score proposals."
     )
 
 

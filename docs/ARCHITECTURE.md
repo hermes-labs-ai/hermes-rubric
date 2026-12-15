@@ -39,6 +39,22 @@ Synthesized rubrics are LLM-driven and may differ across runs. A receipt hashes 
 
 For every dimension, Hermes asks the backend to cite observable material. The runtime validates citation IDs and exact quoted text before accepting them. Source classes distinguish code, tests, configuration, README prose, documentation, and other material.
 
+The loader records where each file body starts and ends. Directory headers
+and truncation notices stay outside citable sections. A directory citation
+includes a relative path, and references in multi-file targets are scoped to
+their file. Treat section IDs as opaque and local to an assessment.
+
+The [source classifier](../src/hermes_rubric/evidence.py) uses the path for
+`assess_path` and the caller-supplied logical name for `assess`. Headings and
+model labels cannot assign authority. Unrecognized names, including unnamed
+text and standalone Markdown posts, receive `other`. A logical name is a
+caller assertion. A source class describes a file role and cannot establish
+that code executed or that a quote supports a particular claim.
+
+A single-dimension request owns its dimension ID. A batch must return each
+requested ID exactly once. Duplicate or missing IDs trigger the existing
+individual retry path for that stage, which can increase backend calls.
+
 Version 1.1 retains the UTF-8-safe prefix strategy. It does not add chunked retrieval. `CoverageReport` prevents a hidden tail or directory exclusion from silently becoming negative evidence.
 
 ## Score stage

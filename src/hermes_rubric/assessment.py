@@ -197,6 +197,7 @@ def _run_assessment(
             rubric=selected_rubric,
             target_content=target_input.content,
             target_path=target_input.display_name,
+            source_spans=target_input.source_spans,
             backend=selected_backend,
             batch=batch,
             target_window_bytes=target_window_bytes,
