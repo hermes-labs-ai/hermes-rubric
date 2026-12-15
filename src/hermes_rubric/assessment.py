@@ -243,6 +243,7 @@ def _run_assessment(
             context_content=context_input.content,
             coverage=coverage.to_dict(),
         )
+        receipt["inputs"]["source_layout_sha256"] = target_input.source_layout_sha256()
         if rubric_provenance is not None:
             receipt["pipeline"]["stage_1_rubric_source"] = rubric_provenance
     except Exception as exc:  # noqa: BLE001 - stable public stage boundary

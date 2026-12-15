@@ -126,22 +126,31 @@ def score_dimensions(
 ) -> list[dict[str, Any]]:
     """Score each dimension. Returns list of score dicts.
 
-    If batch=True, attempt one LLM call for all dimensions; fall back to per-dim
-    on parse failure or oversize prompt. dim_id-keyed reassembly preserves
-    rubric dim order regardless of mode.
+    Batch unrestricted dimensions together. Each restricted dimension needs
+    a separate prompt so other dimensions cannot supply ineligible evidence.
+    Reassemble in evidence order, including after a failed batch.
     """
     dims_by_id = {d["id"]: d for d in rubric["dimensions"]}
-
-    if batch and len(evidence_list) > 1:
-        try:
-            return _score_batched(dims_by_id, evidence_list, backend)
-        except (BatchParseError, BatchTooLarge) as e:
-            print(f"[hermes-rubric] batched score failed ({e.__class__.__name__}); "
-                  f"falling back to per-dim", file=sys.stderr)
+    batched = {}
+    if batch:
+        shared = [
+            ev for ev in evidence_list
+            if not dims_by_id.get(ev["dim_id"], {}).get("allowed_source_classes")
+        ]
+        if len(shared) > 1:
+            try:
+                results = _score_batched(dims_by_id, shared, backend)
+                batched = {s["dim_id"]: s for s in results}
+            except (BatchParseError, BatchTooLarge) as e:
+                print(f"[hermes-rubric] batched score failed ({e.__class__.__name__}); "
+                      f"falling back to per-dim", file=sys.stderr)
 
     scores = []
     for ev in evidence_list:
         dim_id = ev["dim_id"]
+        if dim_id in batched:
+            scores.append(batched[dim_id])
+            continue
         dim = dims_by_id.get(dim_id, {})
         s = _score_one(dim, ev, backend)
         s = _pin_dimension_identity(s, ev, dim)

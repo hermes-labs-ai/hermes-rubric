@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import glob
+import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +28,12 @@ class LoadedInput:
     source_spans: tuple[SourceSpan, ...] | None = None
     # Keep the caller's path for receipts. Classify only the assessed scope.
     evidence_name: str | None = None
+
+    def source_layout_sha256(self) -> str:
+        """Bind the text to its effective name and actual file boundaries."""
+        identity = [self.evidence_name or self.display_name, self.source_spans, self.content]
+        payload = json.dumps(identity, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def coverage(self, window_bytes: int) -> CoverageReport:
         if isinstance(window_bytes, bool) or not isinstance(window_bytes, int) or window_bytes < 1:

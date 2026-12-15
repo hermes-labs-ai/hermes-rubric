@@ -63,8 +63,9 @@ def replay(target, quote, label, *, batch, window=8000, pointer=None, rubric=RUB
         else:
             assert prompt.startswith("You are a structured scorer")
             row = dict(score=9, score_rationale="Fixed proposal")
-        if batch:
-            return json.dumps([dict(row, dim_id=key) for key in reversed(IDS)])
+        batch_ids = re.findall(r'^<DIM id="([^"]+)">', prompt, re.M)
+        if batch_ids:
+            return json.dumps([dict(row, dim_id=key) for key in reversed(batch_ids)])
         key = next(
             d["id"]
             for d in RUBRIC["dimensions"]
@@ -80,7 +81,9 @@ def replay(target, quote, label, *, batch, window=8000, pointer=None, rubric=RUB
             batch=batch,
             target_window_bytes=window,
         )
-    assert mock.call_count == (2 if batch else 2 * len(IDS))
+    isolated = sum(bool(d.get("allowed_source_classes")) for d in rubric["dimensions"])
+    score_calls = isolated + int(isolated < len(IDS))
+    assert mock.call_count == (1 + score_calls if batch else 2 * len(IDS))
     return result
 
 
@@ -283,7 +286,7 @@ def test_source_constraint_filters_mixed_evidence_and_summary(tmp_path, batch):
         for key in IDS
     ]
     scores = [dict(dim_id=key, score=9) for key in IDS]
-    replies = (evidence, scores) if batch else [*evidence, *scores]
+    replies = [evidence, *scores] if batch else [*evidence, *scores]
     with patch.object(backends, "call", side_effect=map(json.dumps, replies)) as mock:
         result = assess_path(tmp_path, rubric=rubric, backend="stub", batch=batch)
     for call in mock.call_args_list[1 if batch else len(IDS):]:
@@ -315,7 +318,7 @@ def test_collector_sees_assigned_role_without_citing_the_label(tmp_path, batch):
                 for key in IDS
             ]
             scores = [dict(dim_id=key, score=9) for key in IDS]
-            replies = (evidence, scores) if batch else [*evidence, *scores]
+            replies = [evidence, *scores] if batch else [*evidence, *scores]
             with patch.object(backends, "call", side_effect=map(json.dumps, replies)) as mock:
                 result = fn(arg, rubric=rubric, backend="stub", batch=batch, **opts)
             for call in mock.call_args_list[:1 if batch else len(IDS)]:

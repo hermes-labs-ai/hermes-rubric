@@ -72,7 +72,10 @@ requirement. Leave the documentation dimension unrestricted.
 The field takes a nonempty list of any of `code`, `test`, `config`, `doc`,
 `readme`, and `other`. The collector sees each file’s assigned class outside
 the citable text. The scorer receives only matching citations and a neutral
-summary. When filtering removes some citations, the remaining evidence
+summary. Each restricted dimension gets its own scoring call even in batch
+mode, so another dimension’s citations cannot enter that prompt. Unrestricted
+dimensions can still share a scoring call. This can increase provider calls.
+When filtering removes some citations, the remaining evidence
 receives low confidence and the scoring hedge applies. If none qualify,
 the result reports an evidence gap. Partial coverage still calls for wider
 inspection. This restriction changes the rubric hash. Synthesized rubrics
@@ -97,6 +100,12 @@ The aggregate is a weighted summary, not a default verdict.
 `AssessmentResult` types the stable top-level surface while retaining the established nested dictionaries for backwards compatibility. It serializes to the same legacy JSON keys plus `schema_version` and `coverage`.
 
 The receipt records input hashes, backend, rubric hash/source, schema version, and coverage facts. It makes a run inspectable. It does not prove provider determinism, full visibility, or correctness of the assessed artifact.
+
+Alongside the existing text hash, `receipt.inputs.source_layout_sha256`
+binds the effective source name, ordered file spans and loaded text. Recompute
+it with `LoadedInput.source_layout_sha256()` on the same input and window.
+Identical text can have different file boundaries when a file contains
+literal separator lines. Older receipts lack this layout check.
 
 ## Feedback boundary
 

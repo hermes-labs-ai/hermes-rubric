@@ -31,7 +31,7 @@ from hermes_rubric.evidence import (
     collect_evidence,
     read_context,
 )
-from hermes_rubric.inputs import LoadedInput, load_target_path
+from hermes_rubric.inputs import load_target_path
 from hermes_rubric.score import (
     _BATCHED_SCORE_PROMPT_TEMPLATE,
     _SCORE_PROMPT_TEMPLATE,
@@ -122,12 +122,6 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def target_digest(target: LoadedInput) -> str:
-    """Bind the text to source roles and boundaries, including literal separators."""
-    identity = [target.evidence_name, target.source_spans, target.content]
-    return hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
-
-
 def freeze_phase(targets: list[str], backend: str) -> None:
     base = frozen_dir(backend)
     base.mkdir(parents=True, exist_ok=True)
@@ -163,7 +157,7 @@ def freeze_phase(targets: list[str], backend: str) -> None:
         )
         # Also stash target excerpt for sub-exp B reproduction
         (tdir / "target.txt").write_text(target.content)
-        (tdir / "target.sha256").write_text(target_digest(target))
+        (tdir / "target.sha256").write_text(target.source_layout_sha256())
         evidence_path.write_text(json.dumps(evidence, indent=2))
         print(f"[freeze] {tid}: rubric={len(rubric['dimensions'])} dims, "
               f"evidence={sum(1 for e in evidence if e.get('evidence_found'))} found",
@@ -257,7 +251,7 @@ def _run_end_to_end(tid: str, mode: str, rep: int, phase: str, backend: str) -> 
     if not digest_path.is_file():
         raise ValueError(f"{tid}: no frozen source layout. Freeze in a new --frozen-root.")
     target = load_target_path(TARGETS[tid]["target"])
-    if target.content != frozen_target or target_digest(target) != digest_path.read_text():
+    if target.content != frozen_target or target.source_layout_sha256() != digest_path.read_text():
         raise ValueError(f"{tid}: current input differs from the frozen target. "
                          "Restore the original files before collecting evidence.")
     started = time.monotonic()
