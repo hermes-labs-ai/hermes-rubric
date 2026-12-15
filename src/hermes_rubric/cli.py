@@ -52,8 +52,16 @@ def _stdout_alias(path: Path) -> bool:
     # Comparing inode identity would conflate that file with /dev/stdout.
     for _ in range(40):
         path = path.parent.resolve() / path.name
-        if str(path) in {"/dev/stdout", "/dev/fd/1", f"/proc/{os.getpid()}/fd/1"}:
+        if str(path) in {"/dev/stdout", "/dev/fd/1"}:
             return True
+        # Linux resolves /proc/thread-self into /proc/PID/task/TID.
+        # A thread sharing these descriptors can also use /proc/TID/fd.
+        if path.match(f"/proc/{os.getpid()}/task/*/fd/1"):
+            return True
+        if path.match("/proc/*/fd/1"):
+            tid = path.parent.parent.name
+            if tid == str(os.getpid()) or (Path("/proc/self/task") / tid).is_dir():
+                return True
         if not path.is_symlink():
             return False
         path = path.parent / path.readlink()

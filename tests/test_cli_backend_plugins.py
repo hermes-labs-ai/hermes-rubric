@@ -223,3 +223,25 @@ def test_console_out_replaces_file_even_when_stdout_appends_to_it(tmp_path):
         result = console(OUT_SCRIPT, *SCORE_ARGS, "--out", str(path), stdout=output)
     assert result.stderr.strip() == "provider diagnostic"
     assert path.read_text() == '{"result":"private"}'
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX paths")
+def test_resolved_linux_task_stdout(monkeypatch):
+    # Exercise Linux's resolved path shape on every platform.
+    fd = Path(f"/proc/{os.getpid()}/task/123/fd/1")
+    monkeypatch.setattr(Path, "resolve", lambda path: path)
+    assert cli._stdout_alias(fd)
+    assert not cli._stdout_alias(fd.with_name("2"))
+
+
+@pytest.mark.skipif(not Path("/proc/thread-self/fd").is_dir(), reason="Linux per-thread descriptors")
+@pytest.mark.parametrize("link", [False, True])
+def test_console_thread_stdout_preserves_stderr(tmp_path, link):
+    path = Path("/proc/thread-self/fd/1")
+    if link:
+        alias = tmp_path / "output"
+        alias.symlink_to(path)
+        path = alias
+    result = console(OUT_SCRIPT, *SCORE_ARGS, "--out", str(path))
+    assert result.stdout == '{"result":"private"}'
+    assert result.stderr.strip() == "provider diagnostic"
