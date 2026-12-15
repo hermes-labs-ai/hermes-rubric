@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 
 import pytest
 
@@ -255,9 +256,8 @@ def test_malformed_or_incomplete_inputs_fail_closed(evidence):
         grade(key, choices, answers[:-1])
 
 
-def test_cli_round_trip_and_rejects_duplicate_json_object_keys(
-    evidence, tmp_path, capsys
-):
+@pytest.fixture
+def prepare_args(evidence, tmp_path):
     traces, suite = evidence
     traces_path, suite_path, packets_path, key_path = (
         tmp_path / name
@@ -265,7 +265,7 @@ def test_cli_round_trip_and_rejects_duplicate_json_object_keys(
     )
     traces_path.write_text(json.dumps(traces))
     suite_path.write_text(json.dumps(suite))
-    prepare_args = [
+    return [
         "prepare",
         "--traces",
         str(traces_path),
@@ -278,6 +278,96 @@ def test_cli_round_trip_and_rejects_duplicate_json_object_keys(
         "--seed",
         "42",
     ]
+
+
+@pytest.mark.parametrize("existing", ["key.json", "packets.json"])
+def test_prepare_preserves_prior_run_and_leaves_no_half_pair(
+    prepare_args, tmp_path, existing, capsys
+):
+    original = tmp_path / existing
+    original.write_bytes(b"prior run")
+    with pytest.raises(SystemExit, match="2"):
+        main(prepare_args)
+    assert original.read_bytes() == b"prior run"
+    assert "new output path" in capsys.readouterr().err
+    assert {p.name for p in tmp_path.iterdir()} == {"traces.json", "suite.json", existing}
+
+
+def test_prepare_rejects_output_linked_to_input(prepare_args, tmp_path):
+    source = tmp_path / "traces.json"
+    before = source.read_bytes()
+    (tmp_path / "packets.json").hardlink_to(source)
+    with pytest.raises(SystemExit, match="2"):
+        main(prepare_args)
+    assert source.read_bytes() == before
+    assert not (tmp_path / "key.json").exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires symlinks")
+def test_prepare_does_not_follow_dangling_output_link(prepare_args, tmp_path):
+    link = tmp_path / "packets.json"
+    target = tmp_path / "absent"
+    link.symlink_to(target)
+    with pytest.raises(SystemExit, match="2"):
+        main(prepare_args)
+    assert link.is_symlink()
+    assert not target.exists()
+    assert not (tmp_path / "key.json").exists()
+
+
+@pytest.mark.parametrize("replace_key", [False, True])
+def test_prepare_rolls_back_partial_writes_only_for_its_own_files(
+    prepare_args, tmp_path, monkeypatch, replace_key
+):
+    if replace_key and os.name != "posix":
+        pytest.skip("requires replacing an open file")
+    key = tmp_path / "key.json"
+    packets = tmp_path / "packets.json"
+    dump = json.dump
+
+    def fail_second_write(value, stream, **kwargs):
+        if os.fspath(stream.name) == str(packets):
+            stream.write("[")
+            if replace_key:
+                key.unlink()
+                key.write_bytes(b"replacement")
+            raise OSError("write interrupted")
+        return dump(value, stream, **kwargs)
+
+    monkeypatch.setattr(json, "dump", fail_second_write)
+    with pytest.raises(SystemExit, match="2"):
+        main(prepare_args)
+    assert not packets.exists()
+    if replace_key:
+        assert key.read_bytes() == b"replacement"
+    else:
+        assert not key.exists()
+
+
+def test_prepare_cleans_up_if_second_destination_is_missing(prepare_args, tmp_path):
+    prepare_args[prepare_args.index("--packets") + 1] = str(tmp_path / "absent" / "packets")
+    with pytest.raises(SystemExit, match="2"):
+        main(prepare_args)
+    assert not (tmp_path / "key.json").exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions")
+def test_prepare_uses_private_permissions_at_creation(prepare_args, tmp_path):
+    previous = os.umask(0)
+    try:
+        assert main(prepare_args) == 0
+    finally:
+        os.umask(previous)
+    for name in ("key.json", "packets.json"):
+        assert (tmp_path / name).stat().st_mode & 0o777 == 0o600
+
+
+def test_cli_round_trip_and_rejects_duplicate_json_object_keys(
+    prepare_args, tmp_path, capsys
+):
+    key_path = tmp_path / "key.json"
+    packets_path = tmp_path / "packets.json"
+    suite_path = tmp_path / "suite.json"
     assert main(prepare_args) == 0
     packets = json.loads(packets_path.read_text())
     key = json.loads(key_path.read_text())
@@ -305,6 +395,15 @@ def test_cli_round_trip_and_rejects_duplicate_json_object_keys(
         == 0
     )
     assert json.loads(report_path.read_text())["improved_pairs"] == 1
+
+    for command, path in [
+        (["replay", *inputs, "--packets", str(followups_path)], followups_path),
+        (["grade", *inputs, "--answers", str(answers_path), "--report", str(report_path)], report_path),
+    ]:
+        path.write_bytes(b"previous result")
+        with pytest.raises(SystemExit, match="2"):
+            main(command)
+        assert path.read_bytes() == b"previous result"
 
     suite_path.write_text('[{"id":"first","id":"duplicate"}]')
     with pytest.raises(SystemExit, match="2"):

@@ -7,7 +7,7 @@ Use this experimental, offline instrument to investigate a regression or test wh
 From a source checkout with the project installed, try the [captured format example](../examples/mcp/traces.json) and its [independent expectations](../examples/mcp/oracles.json). The example is constructed test data.
 
 ```sh
-python -m hermes_rubric.mcp_behavior examples/mcp/traces.json examples/mcp/oracles.json > report.json
+python -m hermes_rubric.mcp_behavior examples/mcp/traces.json examples/mcp/oracles.json
 ```
 
 For a real study, record tool definitions including input schemas from tools/list and the raw JSON-RPC reply to each controlled tools/call. Record the server version, transport, protocol, revision, environment, fixtures and timing boundary with the observations. Use a throwaway store, synthetic inputs and a reviewed allowlist. Capture first-run and steady-state latency separately. Exclude credentials and private records. Treat returned text as untrusted data. Record a missing result as null or an object with collector_error. Only use a complete catalog when testing discovery.
@@ -25,11 +25,12 @@ A successful SDK call can hide a missing or malformed result. Before treating a 
 Run from the checkout with Node.js, npm and uv. Installation needs network access. The replays use no credentials or live services.
 
 ```sh
-replay=$(mktemp -d)
-cp examples/mcp/pages.py examples/mcp/pages.mjs examples/mcp/traces.json "$replay/"
 (
+  replay=$(mktemp -d) || exit 1
+  printf 'SDK files will be saved in %s\n' "$replay"
+  cp examples/mcp/pages.py examples/mcp/pages.mjs examples/mcp/traces.json "$replay/" || exit 1
   cd "$replay" || exit 1
-  npm install --ignore-scripts --no-audit --no-fund @modelcontextprotocol/sdk@1.32.2 &&
+  npm install --prefix "$replay" --ignore-scripts --no-audit --no-fund @modelcontextprotocol/sdk@1.32.2 &&
   node pages.mjs &&
   uv run --no-project --python 3.12 --with mcp==2.3.0 python pages.py
 )
@@ -48,13 +49,35 @@ For evidence collection, retain the catalog across pages until `nextCursor` is a
 
 Use [the example suite](../examples/mcp/suite.json) as a template. Write prompts without tool names, server names or solution clues. Include nearest-neighbor distractors as well as requests no tool can satisfy. Use a null task for the latter. Choose the answer type and exact acceptable arguments in advance. Prefer tasks with an objective outcome.
 
+Use a fresh private directory for each run. Install this checkout to get
+the output checks below. The [1.3.2 CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/mcp_blind.py)
+can overwrite prior results. Run each step separately from the checkout
+root in the same shell. Stop if a command fails.
+
 ```sh
-python -m hermes_rubric.mcp_blind prepare --traces examples/mcp/traces.json --suite examples/mcp/suite.json --seed 42 --packets packets.json --key key.json
-# Collect choices from isolated model sessions before replay.
-python -m hermes_rubric.mcp_blind replay --key key.json --choices choices.json --packets followups.json
-# Collect final answers before grading.
-python -m hermes_rubric.mcp_blind grade --key key.json --choices choices.json --answers answers.json --report paired.json
+run_dir=$(mktemp -d) &&
+  printf 'Experiment directory: %s\n' "$run_dir" &&
+  python -m hermes_rubric.mcp_blind prepare --traces examples/mcp/traces.json --suite examples/mcp/suite.json --seed 42 --packets "$run_dir/packets.json" --key "$run_dir/key.json"
 ```
+
+Share only the individual packets. Keep the answer key private. Save the
+collected choices as `choices.json` in the printed directory before replay.
+
+```sh
+python -m hermes_rubric.mcp_blind replay --key "${run_dir:?}/key.json" --choices "$run_dir/choices.json" --packets "$run_dir/followups.json"
+```
+
+Collect the final answers in `answers.json` there before grading.
+
+```sh
+python -m hermes_rubric.mcp_blind grade --key "${run_dir:?}/key.json" --choices "$run_dir/choices.json" --answers "$run_dir/answers.json" --report "$run_dir/paired.json"
+```
+
+The [source CLI](../src/hermes_rubric/mcp_blind.py) requires new output
+paths for all three steps. It requests owner-only access on POSIX systems
+and reserves both preparation files before writing either. If a name is
+taken, choose fresh names and keep the previous run. Wait for a successful
+exit before consuming any files. A crash can leave incomplete files behind.
 
 Keep the seed, key, original traces and suite away from participants. Review each generated packet for indirect identity clues, sensitive fields and redactions that would remove the answer. Use the optional redact list for extra literal aliases. Inspect schemas manually before use. Literal masking uses word boundaries. Embedded brand names may survive. Sanitization cannot guarantee anonymity. Blind aliases deliberately isolate descriptions and schemas from name cues. Run an additional natural-name condition before inferring behavior in a real client.
 
