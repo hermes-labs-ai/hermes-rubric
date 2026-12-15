@@ -53,7 +53,7 @@ def _doc_text() -> str:
 
 
 def _quickstart_target() -> str:
-    bodies = re.findall(r"<<'EOF'\n(.*?)\nEOF\n", _doc_text(), re.DOTALL)
+    bodies = re.findall(r"<<'POST'[^\n]*\n(.*?)\nPOST\n", _recipe_block(), re.DOTALL)
     assert bodies, "docs/quickstart.md must publish a self-contained target heredoc"
     return bodies[0]
 
@@ -61,7 +61,7 @@ def _quickstart_target() -> str:
 def _quickstart_command() -> str:
     match = re.search(r"^hermes-rubric \\\n(?:.*\\\n)*.*$", _doc_text(), re.MULTILINE)
     assert match, "docs/quickstart.md must publish a hermes-rubric invocation"
-    return match.group(0)
+    return match.group(0).removesuffix(" || exit $?")
 
 
 def _bash_blocks() -> list[str]:
@@ -78,10 +78,9 @@ def _recipe_block() -> str:
 
 
 def _reader_block() -> str:
-    """The block that reads the result back."""
-    matching = [b for b in _bash_blocks() if "python3 - <<'EOF'" in b]
-    assert len(matching) == 1, "exactly one bash block must read the result back"
-    return matching[0]
+    """Extract the reader from the same block as the CLI invocation."""
+    recipe = _recipe_block()
+    return recipe[recipe.index('WORKDIR="$workdir" python3 - <<'):]
 
 
 def _reader_script() -> str:
@@ -239,9 +238,8 @@ def test_quickstart_recipe_uses_a_private_temporary_workdir():
         "stop if that fails — an empty $workdir collapses every path below to "
         "the filesystem root"
     )
-    assert "trap 'rm -rf -- \"$workdir\"' EXIT" in recipe, (
-        "the recipe must remove its workdir on shell exit"
-    )
+    assert "rm -rf" not in recipe
+    assert 'rmdir -- "$workdir"' in recipe
 
     # Every expansion is double-quoted, so a workdir containing a space or a
     # glob character cannot word-split into a different path.
@@ -262,14 +260,19 @@ def test_quickstart_recipe_uses_a_private_temporary_workdir():
 
 
 def _run_published_recipe(
-    tmp_path: Path, *, workdir: Path, record: Path, mktemp_fails: bool = False
+    tmp_path: Path,
+    *,
+    workdir: Path,
+    record: Path,
+    mktemp_fails: bool = False,
+    cli_status: int = 0,
 ) -> subprocess.CompletedProcess[str]:
     """Run the doc's shell block with `mktemp` and the CLI shimmed.
 
     The `mktemp` shim honours the contract the recipe relies on — `-d` creates
     a fresh owner-only directory and prints its path — or, with
     ``mktemp_fails``, fails the way a full or read-only temp filesystem would.
-    The CLI shim records the argv it was handed.
+    The CLI shim records its argv and provides a saved assessment on success.
     """
     shim = tmp_path / "bin"
     shim.mkdir()
@@ -292,26 +295,61 @@ def _run_published_recipe(
     )
     mktemp.chmod(0o755)
 
+    fixture = DOC.parents[1] / "examples/junit/fixtures/complete.json"
     cli = shim / "hermes-rubric"
     cli.write_text(
         "#!/usr/bin/env python3\n"
         "import json, sys\n"
         f"open({str(record)!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
         "out = sys.argv[sys.argv.index('--out') + 1]\n"
-        "open(out, 'w').write('{}')\n"
         "target = sys.argv[sys.argv.index('--target') + 1]\n"
-        "open(target).read()\n",
+        "open(target).read()\n"
+        f"if {cli_status}: sys.exit({cli_status})\n"
+        f"open(out, 'wb').write(open({str(fixture)!r}, 'rb').read())\n",
         encoding="utf-8",
     )
     cli.chmod(0o755)
 
-    return subprocess.run(
+    # A reader can keep using the same terminal after pasting the recipe.
+    # Restrict all stand-in directories to this test's private scratch.
+    later = tmp_path / "later"
+    later.mkdir()
+    (later / "keep").touch()
+    caller = """
+workdir=original
+trap 'touch caller-exited' EXIT
+"""
+    resume = """
+recipe_status=$?
+printf '%s' "$workdir" > caller-workdir
+workdir=./later
+exit "$recipe_status"
+"""
+    proc = subprocess.run(
         ["bash", "-s"],
-        input=_recipe_block(),
+        cwd=tmp_path,
+        input=caller + _recipe_block() + resume,
+        timeout=20,
         env={**os.environ, "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"},
         capture_output=True,
         text=True,
     )
+    assert (later / "keep").exists(), "cleanup followed the caller's reassigned workdir"
+    assert (tmp_path / "caller-exited").exists(), "recipe replaced the caller's EXIT trap"
+    assert (tmp_path / "caller-workdir").is_file(), "recipe exited the caller"
+    assert (tmp_path / "caller-workdir").read_text() == "original", "recipe changed the caller"
+    assert not workdir.exists(), "recipe left its private directory behind"
+    return proc
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash not available")
+def test_quickstart_preserves_cli_failure_and_skips_reader(tmp_path):
+    proc = _run_published_recipe(
+        tmp_path, workdir=tmp_path / "failed run", record=tmp_path / "argv.json", cli_status=3,
+    )
+    assert proc.returncode == 3
+    assert proc.stdout == ""
+    assert proc.stderr == "", "reader ran after the assessment failed"
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash not available")
@@ -348,7 +386,7 @@ def test_quickstart_recipe_block_executes_and_cleans_up(tmp_path):
     expansion, which would word-split into the wrong path and fail the block.
     It then checks the three things a reader depends on: the target heredoc
     lands in the private directory, the CLI receives paths inside it, and the
-    trap removes it when the shell exits.
+    trap removes it before the caller resumes.
 
     (`mktemp` is shimmed rather than steered with `TMPDIR` because BSD
     `mktemp -d` ignores `TMPDIR` and uses the Darwin per-user temp directory,
@@ -359,6 +397,7 @@ def test_quickstart_recipe_block_executes_and_cleans_up(tmp_path):
     proc = _run_published_recipe(tmp_path, workdir=workdir, record=record)
     assert proc.returncode == 0, f"published recipe failed: {proc.stderr}"
 
+    assert "backend: synthetic-junit-control" in proc.stdout
     argv = json.loads(record.read_text(encoding="utf-8"))
     target = Path(argv[argv.index("--target") + 1])
     out = Path(argv[argv.index("--out") + 1])
@@ -366,10 +405,6 @@ def test_quickstart_recipe_block_executes_and_cleans_up(tmp_path):
     assert target.parent == workdir, f"--target escaped the workdir: {target}"
     assert out.parent == workdir, f"--out escaped the workdir: {out}"
     assert argv[argv.index("--backend") + 1] == DOCUMENTED_BACKEND
-
-    # The trap fired on shell exit and took the whole directory with it, so the
-    # heredoc target and the result JSON do not outlive the recipe.
-    assert not workdir.exists(), "the recipe must remove its workdir on exit"
 
 
 def test_quickstart_reader_block_takes_the_workdir_from_the_environment():
