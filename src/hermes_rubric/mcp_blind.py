@@ -1,4 +1,4 @@
-"""Prepare, replay and grade offline, paired MCP trace experiments."""
+"""Prepare, replay, grade and verify offline paired MCP trace experiments."""
 
 from __future__ import annotations
 
@@ -520,6 +520,46 @@ def grade(key: Any, choices: Any, answers: Any) -> dict:
     }
 
 
+_VERIFY_FILES = (
+    "traces", "suite", "packets", "key", "choices", "followups", "answers", "report"
+)
+
+
+def _verify_run(args: argparse.Namespace) -> dict:
+    """Rebuild the saved run from the originals, without trusting its private key."""
+    expected = args.expect_sha256
+    if expected is not None:
+        _require(
+            re.fullmatch(r"[0-9a-f]{64}", expected) is not None,
+            "expected run digest must be 64 lowercase hexadecimal characters",
+        )
+
+    files = {}
+    for name in _VERIFY_FILES:
+        try:
+            files[name] = _read(getattr(args, name))
+        except (OSError, ValueError, RecursionError):
+            raise ExperimentError(f"cannot read valid JSON for {name}") from None
+
+    # Compare serialized JSON, since Python treats True and 1 as equal.
+    def check(name: str, derived: Any) -> None:
+        _require(
+            _dump(files[name]) == _dump(derived),
+            f"saved {name} does not match the reconstructed run",
+        )
+
+    packets, key = prepare(files["traces"], files["suite"], args.seed)
+    check("packets", packets)
+    check("key", key)
+    check("followups", replay(key, files["choices"]))
+    check("report", grade(key, files["choices"], files["answers"]))
+
+    schema = "mcp-blind-verification/1"
+    digest = _digest({"schema_version": schema, "seed": args.seed, **files})
+    _require(expected is None or digest == expected, "run digest does not match")
+    return {"schema_version": schema, "status": "verified", "run_sha256": digest}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -541,6 +581,15 @@ def main(argv: list[str] | None = None) -> int:
         for field in fields:
             subparser.add_argument(f"--{field}", type=Path, required=True)
         subparser.epilog = "Use new output paths for every run. Existing files are never overwritten."
+    verify_parser = commands.add_parser(
+        "verify", help="reconstruct a saved experiment without changing its files"
+    )
+    verify_parser.add_argument("--seed", type=int, required=True)
+    for name in _VERIFY_FILES:
+        verify_parser.add_argument(f"--{name}", type=Path, required=True)
+    verify_parser.add_argument(
+        "--expect-sha256", help="require a run digest recorded independently"
+    )
     args = parser.parse_args(argv)
     try:
         paths = [
@@ -550,7 +599,9 @@ def main(argv: list[str] | None = None) -> int:
             len(paths) == len(set(paths)),
             "each input and output must use a distinct path",
         )
-        if args.command == "prepare":
+        if args.command == "verify":
+            print(json.dumps(_verify_run(args), sort_keys=True))
+        elif args.command == "prepare":
             packets, key = prepare(_read(args.traces), _read(args.suite), args.seed)
             _write_outputs((args.key, key), (args.packets, packets))
         elif args.command == "replay":
