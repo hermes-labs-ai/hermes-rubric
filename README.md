@@ -10,7 +10,7 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 [![PyPI](https://img.shields.io/pypi/v/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
 [![Python](https://img.shields.io/pypi/pyversions/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/LICENSE)
 [![CI](https://github.com/hermes-labs-ai/hermes-rubric/actions/workflows/ci.yml/badge.svg)](https://github.com/hermes-labs-ai/hermes-rubric/actions/workflows/ci.yml)
 
 </div>
@@ -29,10 +29,10 @@ to render and inspect saved synthetic assessments without a model or credentials
 [Inspect AI’s extensions gallery](https://inspect.aisi.org.uk/extensions/) lists
 Hermes Rubric under Analysis for [scoring](https://github.com/UKGovernmentBEIS/inspect_ai/pull/5265)
 and [rescoring](https://github.com/UKGovernmentBEIS/inspect_ai/pull/7217).
-Add the [native scorer](docs/ADAPTERS.md#inspect-ai-scorer) to a task or grade
+Add the [native scorer](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md#inspect-ai-scorer) to a task or grade
 saved answers without rerunning the agent.
 
-For a trusted log and a [configured Ollama grader](docs/quickstart.md#pick-a-backend-explicitly),
+For a trusted log and a [configured Ollama grader](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md#pick-a-backend-explicitly),
 write the new scores to a fresh file. Inspect can also load provider settings
 and model roles from the log.
 
@@ -46,7 +46,7 @@ inspect score run.eval --output-file graded.eval --action overwrite \
 Each successful score records citations and how much of the answer Rubric
 inspected in `Score.metadata["hermes_rubric"]`. Did every planned sample
 receive a score? [Eval Coverage Check](https://github.com/hermes-labs-ai/eval-coverage-check)
-can [audit the scored log locally](docs/ADAPTERS.md#check-coverage-after-scoring)
+can [audit the scored log locally](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md#check-coverage-after-scoring)
 against a roster frozen before the evaluation. It runs independently of Rubric.
 
 ## Install
@@ -69,7 +69,7 @@ copilot skill list
 If you previously installed Rubric directly from this repository, check
 `copilot plugin list --json`. A Rubric row with an empty `marketplace` is
 the direct install. Remove that copy with `copilot plugin uninstall hermes-rubric`
-so Copilot loads the marketplace skill. See the [current skill guidance](skills/hermes-rubric/SKILL.md)
+so Copilot loads the marketplace skill. See the [current skill guidance](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/skills/hermes-rubric/SKILL.md)
 in this repository.
 
 The plugin supplies guidance, not the Python package or a scoring backend.
@@ -83,13 +83,13 @@ For the example below, install the OpenAI extra and set `OPENAI_API_KEY`:
 pip install "hermes-rubric[openai]"
 ```
 
-For completed OpenAI Agents SDK runs, use the optional [OpenAI Agents adapter](docs/ADAPTERS.md#openai-agents-sdk-adapter).
+For completed OpenAI Agents SDK runs, use the optional [OpenAI Agents adapter](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md#openai-agents-sdk-adapter).
 
 Automatic selection tries Claude Code first, then local Ollama. Claude Code can
 send evaluation data to its configured provider. Select `ollama-local` explicitly
 to use your local Ollama service. DashScope, Gemini, OpenAI and plugin backends
-require explicit selection. See [Backends](docs/BACKENDS.md) and
-the [security policy](SECURITY.md).
+require explicit selection. See [Backends](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md) and
+the [security policy](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/SECURITY.md).
 
 ```python
 from hermes_rubric import FeedbackPolicy, assess
@@ -229,7 +229,7 @@ hermes-rubric \
   --out result.json
 ```
 
-Existing flags, output keys, and stage exit codes remain available. See the full [CLI reference](docs/CLI.md).
+Existing flags, output keys, and stage exit codes remain available. See the full [CLI reference](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/CLI.md).
 
 Async wrappers keep synchronous providers off the event loop:
 
@@ -261,25 +261,25 @@ For evaluation or deployment engineering around a specific application, contact 
 
 ## Documentation
 
-- [Quickstart](docs/quickstart.md)
-- [Python API](docs/API.md)
-- [Architecture and product boundary](docs/ARCHITECTURE.md)
-- [Adapter contract](docs/ADAPTERS.md)
-- [Backends](docs/BACKENDS.md)
-- [CLI](docs/CLI.md)
-- [Benchmarks and evidence limits](docs/BENCHMARKS.md)
-- [v1.3.2 release notes](RELEASE-NOTES-v1.3.2.md)
+- [Quickstart](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md)
+- [Python API](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/API.md)
+- [Architecture and product boundary](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ARCHITECTURE.md)
+- [Adapter contract](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md)
+- [Backends](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md)
+- [CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/CLI.md)
+- [Benchmarks and evidence limits](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BENCHMARKS.md)
+- [v1.3.2 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/RELEASE-NOTES-v1.3.2.md)
 - [v1.3.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.1)
 - [v1.3.0 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.0)
-- [v1.2.3 release notes](RELEASE-NOTES-v1.2.3.md)
-- [v1.2.2 release notes](RELEASE-NOTES-v1.2.2.md)
-- [v1.2.1 release notes](RELEASE-NOTES-v1.2.1.md)
-- [v1.1.1 release notes](RELEASE-NOTES-v1.1.1.md)
-- [v1.1.0 release notes](RELEASE-NOTES-v1.1.0.md)
+- [v1.2.3 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.2.3/RELEASE-NOTES-v1.2.3.md)
+- [v1.2.2 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.2.2/RELEASE-NOTES-v1.2.2.md)
+- [v1.2.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.2.1/RELEASE-NOTES-v1.2.1.md)
+- [v1.1.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.1.1/RELEASE-NOTES-v1.1.1.md)
+- [v1.1.0 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.1.0/RELEASE-NOTES-v1.1.0.md)
 
 ## Integration examples
 
-[Measure MCP behavior](docs/mcp-behavior.md) with captured calls, blind tool choices and paired no-tool controls.
+[Measure MCP behavior](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/mcp-behavior.md) with captured calls, blind tool choices and paired no-tool controls.
 
 - [Grade support handoffs in Promptfoo](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/promptfoo/)
 - [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
@@ -298,8 +298,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The adversarial tests in `tests/test_adversarial.py` are release gates. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The adversarial tests in `tests/test_adversarial.py` are release gates. See [CONTRIBUTING.md](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/CONTRIBUTING.md).
 
 ## License
 
-Copyright 2026 Hermes Labs. Licensed under Apache-2.0. See [LICENSE](LICENSE).
+Copyright 2026 Hermes Labs. Licensed under Apache-2.0. See [LICENSE](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/LICENSE).
