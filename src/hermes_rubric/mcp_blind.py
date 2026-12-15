@@ -6,9 +6,11 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import random
 import re
 from collections import Counter
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -81,11 +83,37 @@ def _read(path: Path) -> Any:
         raise ExperimentError(f"invalid JSON in {path.name}: {exc}") from exc
 
 
-def _write(path: Path, value: Any) -> None:
-    path.write_text(
-        json.dumps(value, indent=2, ensure_ascii=True, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
+def _private_output(path: str, flags: int) -> int:
+    return os.open(path, flags, 0o600)
+
+
+def _remove_incomplete(path: Path, created: os.stat_result) -> None:
+    try:
+        if os.path.samestat(path.lstat(), created):
+            path.unlink()
+    except FileNotFoundError:
+        pass
+
+
+def _write_outputs(*outputs: tuple[Path, Any]) -> None:
+    """Reserve all names before writing. Roll back even on flush or close errors."""
+    with ExitStack() as rollback:
+        with ExitStack() as files:
+            writers = []
+            for path, value in outputs:
+                try:
+                    stream = open(path, "x", encoding="utf-8", opener=_private_output)
+                except FileExistsError as exc:
+                    raise ExperimentError(
+                        f"{path} already exists; choose a new output path"
+                    ) from exc
+                files.enter_context(stream)
+                rollback.callback(_remove_incomplete, path, os.fstat(stream.fileno()))
+                writers.append((stream, value))
+            for stream, value in writers:
+                json.dump(value, stream, indent=2, ensure_ascii=True, allow_nan=False)
+                stream.write("\n")
+        rollback.pop_all()
 
 
 def _identity(row: dict, at: str) -> tuple[str, str]:
@@ -512,6 +540,7 @@ def main(argv: list[str] | None = None) -> int:
     ):
         for field in fields:
             subparser.add_argument(f"--{field}", type=Path, required=True)
+        subparser.epilog = "Use new output paths for every run. Existing files are never overwritten."
     args = parser.parse_args(argv)
     try:
         paths = [
@@ -523,15 +552,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         if args.command == "prepare":
             packets, key = prepare(_read(args.traces), _read(args.suite), args.seed)
-            _write(args.key, key)
-            _write(args.packets, packets)
+            _write_outputs((args.key, key), (args.packets, packets))
         elif args.command == "replay":
-            _write(args.packets, replay(_read(args.key), _read(args.choices)))
+            packets = replay(_read(args.key), _read(args.choices))
+            _write_outputs((args.packets, packets))
         else:
-            _write(
-                args.report,
-                grade(_read(args.key), _read(args.choices), _read(args.answers)),
-            )
+            report = grade(_read(args.key), _read(args.choices), _read(args.answers))
+            _write_outputs((args.report, report))
     except (ExperimentError, OSError) as exc:
         parser.error(str(exc))
     return 0
