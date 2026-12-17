@@ -23,8 +23,9 @@ import os
 import shutil
 import subprocess
 import time
-import urllib.request
 import urllib.error
+import urllib.parse
+import urllib.request
 import warnings
 from typing import Literal, Protocol, runtime_checkable
 
@@ -54,10 +55,24 @@ _GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/comp
 _GEMINI_MIN_INTERVAL_S = 4.5
 _gemini_last_call_t: list[float] = [0.0]
 
-_OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
+_OPENAI_DEFAULT_MODEL = "gpt-6-luna"
+_OPENAI_SDK_LEGACY_DEFAULT_MODEL = "gpt-4o-mini"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-
-_OPENAI_SDK_DEFAULT_MODEL = "gpt-4o-mini"
+# https://developers.openai.com/api/docs/guides/data-residency#api-endpoint-tool-and-model-support
+# The UAE processing endpoint lists a different set of Chat Completions models.
+_OPENAI_LUNA_DEFAULT_HOSTS = frozenset({
+    "api.openai.com",
+    "us.api.openai.com",
+    "eu.api.openai.com",
+    "au.api.openai.com",
+    "ca.api.openai.com",
+    "jp.api.openai.com",
+    "in.api.openai.com",
+    "sg.api.openai.com",
+    "kr.api.openai.com",
+    "gb.api.openai.com",
+})
+_OPENAI_API_HOSTS = _OPENAI_LUNA_DEFAULT_HOSTS | {"ae.api.openai.com"}
 
 _OLLAMA_DEFAULT_MODEL = "qwen3.5:9b"
 _OLLAMA_FALLBACK_MODELS = ["gemma3:12b", "gemma3:4b", "mistral:7b", "qwen3.5:4b"]
@@ -352,18 +367,28 @@ def _gemini_sampling_options(model: str) -> dict[str, int]:
     return {}
 
 
+def _openai_chat_options(
+    model: str, max_tokens: int, *, first_party: bool = True,
+) -> dict[str, int | str]:
+    if first_party and model == "gpt-6-luna":
+        return {
+            "reasoning_effort": "none",
+            "temperature": 0,
+            "max_completion_tokens": max_tokens,
+        }
+    return {"temperature": 0, "seed": 42, "max_tokens": max_tokens}
+
+
 def _call_openai(prompt: str, max_tokens: int) -> str:
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY not set; cannot use openai backend")
-    model = os.environ.get("HERMES_RUBRIC_OPENAI_MODEL", _OPENAI_DEFAULT_MODEL)
+    model = openai_model()
 
     payload = json.dumps({
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0,
-        "seed": 42,
-        "max_tokens": max_tokens,
+        **_openai_chat_options(model, max_tokens),
     }).encode()
     req = urllib.request.Request(
         _OPENAI_URL,
@@ -430,8 +455,24 @@ def _call_ollama(prompt: str, max_tokens: int) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _openai_sdk_https_host() -> str | None:
+    base_url = os.environ.get("OPENAI_BASE_URL")
+    if base_url is None:
+        return "api.openai.com"
+    endpoint = urllib.parse.urlsplit(base_url)
+    return endpoint.hostname if endpoint.scheme == "https" else None
+
+
+def _openai_sdk_model(host: str | None) -> str:
+    default_model = (
+        _OPENAI_DEFAULT_MODEL if host in _OPENAI_LUNA_DEFAULT_HOSTS
+        else _OPENAI_SDK_LEGACY_DEFAULT_MODEL
+    )
+    return os.environ.get("HERMES_RUBRIC_OPENAI_SDK_MODEL", default_model)
+
+
 def openai_sdk_model() -> str:
-    return os.environ.get("HERMES_RUBRIC_OPENAI_SDK_MODEL", _OPENAI_SDK_DEFAULT_MODEL)
+    return _openai_sdk_model(_openai_sdk_https_host())
 
 
 def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
@@ -452,14 +493,16 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY not set; cannot use openai-sdk backend")
-    model = openai_sdk_model()
+    host = _openai_sdk_https_host()
+    model = _openai_sdk_model(host)
     client = OpenAI(api_key=api_key)
     resp = client.chat.completions.create(
         model=model,
         messages=[{"role": "user", "content": prompt}],
-        temperature=0,
-        seed=42,
-        max_tokens=max_tokens,
+        # Forward provider options through the older supported SDK as well.
+        extra_body=_openai_chat_options(
+            model, max_tokens, first_party=host in _OPENAI_API_HOSTS,
+        ),
     )
     return (resp.choices[0].message.content or "").strip()
 
