@@ -7,9 +7,9 @@ mocked SDK call paths, backwards-compat, and entry-point discovery.
 import importlib
 import json
 import sys
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
+import pytest
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -230,8 +230,15 @@ def test_openai_sdk_backend_invokes_sdk(
         ),
         (
             "https://eu.api.openai.com/v1",
-            "gpt-6-luna",
+            None,
             "https://eu.api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://gb.api.openai.com/v1",
+            None,
+            "https://gb.api.openai.com/v1",
             "gpt-6-luna",
             {"reasoning_effort": "none", "max_completion_tokens": 400},
         ),
@@ -241,6 +248,20 @@ def test_openai_sdk_backend_invokes_sdk(
             "https://api.openai.com/v1",
             "gpt-4o",
             {"seed": 42, "max_tokens": 400},
+        ),
+        (
+            "https://ae.api.openai.com/v1",
+            None,
+            "https://ae.api.openai.com/v1",
+            "gpt-4o-mini",
+            {"seed": 42, "max_tokens": 400},
+        ),
+        (
+            "https://ae.api.openai.com/v1",
+            "gpt-6-luna",
+            "https://ae.api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
         ),
         (
             "https://api.openai.com.compatible.example/v1",
@@ -264,6 +285,7 @@ def test_openai_sdk_chat_completions_wire(
     """Exercise SDK serialization and base-URL handling without network access."""
     openai = pytest.importorskip("openai")
     import httpx
+
     from hermes_rubric import backends
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")

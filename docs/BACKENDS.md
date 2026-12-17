@@ -45,9 +45,9 @@ budget available for assessment JSON. [Ollama generate API](https://docs.ollama.
 
 ## OpenAI model selection
 
-The `openai` and `openai-sdk` backends default to `gpt-6-luna` on OpenAI
-endpoints. OpenAI lists it as the replacement for GPT-4o mini, which shuts
-down on January 14, 2027. Both backends use Chat Completions with
+The `openai` and `openai-sdk` backends default to `gpt-6-luna` on the
+global OpenAI endpoint. OpenAI lists it as the replacement for GPT-4o mini,
+which shuts down on January 14, 2027. Both backends use Chat Completions with
 `reasoning_effort: "none"`, `temperature: 0` and `max_completion_tokens`
 for GPT-6 Luna on OpenAI endpoints.
 See the [OpenAI deprecation schedule](https://developers.openai.com/api/docs/deprecations)
@@ -58,10 +58,12 @@ Set `HERMES_RUBRIC_OPENAI_MODEL` for the REST backend or
 other than `gpt-6-luna` retain their previous request settings.
 
 The SDK backend honors `OPENAI_BASE_URL`. OpenAI's documented regional HTTPS
-endpoints follow the same model selection as its default endpoint, subject to
-[regional availability](https://developers.openai.com/api/docs/guides/data-residency#support-by-region).
-Other SDK endpoints retain the previous default, `gpt-4o-mini`, and request
-settings. Use a model ID supported by the configured provider.
+endpoints also default to GPT-6 Luna where the Chat Completions model list
+supports it. The UAE endpoint and custom providers retain the previous default,
+`gpt-4o-mini`. An explicit `gpt-6-luna` pin uses Luna's request settings on
+documented OpenAI HTTPS endpoints. Custom providers keep the previous request
+settings for all model IDs. Choose a model supported by your provider or
+[OpenAI region](https://developers.openai.com/api/docs/guides/data-residency#api-endpoint-tool-and-model-support).
 
 To keep scores comparable, record the evaluator model and check the replacement
 against representative cases before relying on existing thresholds.

@@ -17,8 +17,8 @@
   Callers should inspect coverage and identity before using the estimate.
 - [Aggregation](src/hermes_rubric/score.py) raises `ValueError` for empty,
   ambiguous or incomplete score assignments. An observed zero remains valid.
-- Use GPT-6 Luna by default for the opt-in OpenAI REST and SDK backends on
-  OpenAI endpoints ahead of GPT-4o mini's retirement. See
+- Use GPT-6 Luna by default for the opt-in OpenAI REST and SDK backends where
+  OpenAI documents support, ahead of GPT-4o mini's retirement. See
   [OpenAI model selection](docs/BACKENDS.md#openai-model-selection) for model
   overrides and guidance on comparing scores.
 
