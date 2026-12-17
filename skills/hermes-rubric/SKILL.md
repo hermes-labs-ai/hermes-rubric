@@ -23,7 +23,7 @@ secrets, or authorize communications.
 Preserve the assessment stages: freeze dimensions, weights, and score anchors;
 collect cited evidence and coverage limits per dimension; then score only
 against that evidence with a rationale. Apply the constraints from
-[`_apply_clamps` and `_only_self_marketing`](../../src/hermes_rubric/score.py):
+[`_apply_clamps` and `_only_self_marketing`](https://github.com/hermes-labs-ai/hermes-rubric/blob/d2b5079f634992db30b43c0dc10812426c4b9871/src/hermes_rubric/score.py):
 
 - Score on the 0–10 scale; clamp hedged dimensions to 3–7.
 - Cap a dimension at 3 when `evidence_found=false`.
@@ -41,7 +41,7 @@ ceremony receipt retains its own runner and attestation requirements. Do not
 forge those records or claim their verification for a manual assessment.
 
 For a package-generated result, use an explicitly configured supported backend
-or the existing [plugin protocol](../../docs/BACKENDS.md#plugin-protocol). Keep
+or the existing [plugin protocol](https://github.com/hermes-labs-ai/hermes-rubric/blob/d2b5079f634992db30b43c0dc10812426c4b9871/docs/BACKENDS.md#plugin-protocol). Keep
 the real backend/model identity, result schema, coverage, and receipt intact.
 
 ## Install and choose an entry point
