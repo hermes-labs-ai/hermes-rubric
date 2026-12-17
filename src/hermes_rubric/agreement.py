@@ -1,22 +1,7 @@
-"""Cross-backend agreement metrics for hermes-rubric runs (G1).
+"""Descriptive agreement on binned dimension scores.
 
-Cohen's kappa quantifies inter-rater agreement above chance. Two
-hermes-rubric runs against the same target — possibly using different
-backends, prompts, or seeds — should agree on the per-dimension scores
-if the rubric is reliable. Kappa near 1.0 = excellent reliability;
-near 0 = chance; negative = systematic disagreement.
-
-This is the load-bearing reliability proof for FLAGSHIP-SPEC §G9.
-
-Implementation notes
---------------------
-- Scores are binned to integer 0-10 (Cohen's kappa requires
-  categorical/ordinal ratings). Sub-integer differences inside the
-  same bin are treated as agreement.
-- Dimensions are matched by ``dim_name`` (the human-meaningful key);
-  ``dim_id`` is synthesizer-local and not stable across runs.
-- Mismatched dimensions emit a stderr warning and are dropped from
-  the kappa computation. Only matched dimensions are returned.
+The two runs can share the same mistake. Agreement establishes neither
+independence nor correctness. Validate available identities before comparing.
 """
 from __future__ import annotations
 
@@ -39,31 +24,36 @@ def _bin_score(score: float | int) -> int:
     return v
 
 
-def _scores_by_name(run: dict[str, Any]) -> dict[str, int]:
+def _scores_by_name(run: dict[str, Any], label: str) -> dict[str, int]:
     """Extract {dim_name: binned_score} from a hermes-rubric run dict."""
     out: dict[str, int] = {}
+    supplied_ids = set()
     for entry in run.get("per_dim_scores", []):
         if not isinstance(entry, dict):
             continue
         name = entry.get("dim_name") or entry.get("name")
-        if not name:
+        if not isinstance(name, str) or not name.strip():
             continue
         if "score" not in entry:
             continue
-        out[name] = _bin_score(entry["score"])
+        if name in out:
+            raise ValueError(f"Duplicate scored dimension name {name!r} in {label}.")
+        if "dim_id" in entry:
+            key = entry["dim_id"]
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError(f"Invalid scored dimension ID in {label}.")
+            if key in supplied_ids:
+                raise ValueError(f"Duplicate scored dimension ID in {label}.")
+            supplied_ids.add(key)
+        value = entry["score"]
+        if type(value) not in (float, int) or not 0 <= value <= 10:
+            raise ValueError(f"Invalid score in {label} for {name!r}")
+        out[name] = _bin_score(value)
     return out
 
 
-def _pairwise_kappa(a: list[int], b: list[int], categories: int = 11) -> float:
-    """Cohen's kappa for two ordinal rater sequences over 0..categories-1.
-
-    Identical sequences -> 1.0. Independent random raters -> ~0.0.
-    Systematic disagreement -> negative.
-
-    Edge case: if both raters give a single category for every item
-    (po=1.0, pe=1.0), kappa is undefined. We return 1.0 (perfect
-    agreement) since there is no disagreement to measure.
-    """
+def _pairwise_kappa(a: list[int], b: list[int], categories: int = 11) -> float | None:
+    """Return None when the marginals force agreement (zero denominator)."""
     if len(a) != len(b):
         raise ValueError(f"Length mismatch: {len(a)} vs {len(b)}")
     n = len(a)
@@ -72,7 +62,6 @@ def _pairwise_kappa(a: list[int], b: list[int], categories: int = 11) -> float:
 
     # Observed agreement
     agree = sum(1 for x, y in zip(a, b) if x == y)
-    po = agree / n
 
     # Expected agreement by chance: sum over categories of P(rater1=k)*P(rater2=k)
     counts_a = [0] * categories
@@ -81,14 +70,45 @@ def _pairwise_kappa(a: list[int], b: list[int], categories: int = 11) -> float:
         counts_a[x] += 1
     for y in b:
         counts_b[y] += 1
-    pe = sum((counts_a[k] / n) * (counts_b[k] / n) for k in range(categories))
+    expected = sum(x * y for x, y in zip(counts_a, counts_b))
+    denominator = n * n - expected
+    return (agree * n - expected) / denominator if denominator else None
 
-    if pe >= 1.0:
-        # Both raters used a single category — by convention kappa=1.0 if
-        # po==1.0 (they agreed) else 0.0 (they used the same single bucket
-        # but that's vacuous).
-        return 1.0 if po >= 1.0 else 0.0
-    return (po - pe) / (1.0 - pe)
+
+def _identity(run: dict[str, Any]) -> dict[str, str | None]:
+    receipt = run.get("receipt", {})
+    inputs = receipt.get("inputs", {})
+    pipeline = receipt.get("pipeline", {})
+    digest = pipeline.get("stage_1_rubric_hash_sha256")
+    for field in ("stage_1_rubric_dimensions", "stage_2_evidence_items", "stage_3_scores"):
+        if field in pipeline and pipeline[field] != len(run["per_dim_scores"]):
+            raise ValueError("Dimension count differs from its receipt")
+    if "rubric" in run:
+        from .receipt import rubric_hash
+
+        rubric = run["rubric"]
+        actual = rubric_hash(rubric)
+        if digest is not None and actual != digest:
+            raise ValueError("Rubric differs from its receipt")
+        digest = actual
+        planned = [(d["id"], d["name"]) for d in rubric["dimensions"]]
+        observed = [(s["dim_id"], s["dim_name"]) for s in run["per_dim_scores"]]
+        if len(set(k for k, _ in planned)) != len(planned) or sorted(planned) != sorted(observed):
+            raise ValueError("Scored dimensions differ from the rubric")
+        if "evidence_citations" in run:
+            ids = [e["dim_id"] for e in run["evidence_citations"]]
+            if sorted(ids) != sorted(key for key, _ in planned):
+                raise ValueError("Evidence dimensions differ from the rubric")
+    identity = {
+        "target": inputs.get("target_hash_sha256"),
+        "rubric": digest,
+        "context": inputs.get("context_hash_sha256"),
+        "source_layout": inputs.get("source_layout_sha256"),
+    }
+    for value in identity.values():
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ValueError("Malformed input identity")
+    return identity
 
 
 def cohens_kappa(
@@ -99,18 +119,38 @@ def cohens_kappa(
 ) -> dict[str, Any]:
     """Compute Cohen's kappa between two hermes-rubric runs.
 
+    Raises ``ValueError`` if either run repeats a scored dimension name.
+
     Returns a dict with:
       - ``per_dimension``: list of {dim_name, score_run1, score_run2} for
         each matched dimension (kappa is a corpus-level metric, but we
         surface the matched pairs so callers can inspect disagreement).
-      - ``mean_kappa``: corpus-level Cohen's kappa across matched dims.
+      - ``mean_kappa``: null for incomplete overlap or a zero denominator.
+      - ``matched_kappa``: descriptive estimate on just the overlap, if defined.
       - ``matched_dims``: count of dimensions present in both runs.
       - ``unmatched_run1`` / ``unmatched_run2``: dim_names present in one
         run but not the other. A non-empty list emits a stderr warning.
       - ``categories``: 11 (0..10 integer bins).
     """
-    s1 = _scores_by_name(run1)
-    s2 = _scores_by_name(run2)
+    s1 = _scores_by_name(run1, "run1")
+    s2 = _scores_by_name(run2, "run2")
+
+    identities = {}
+    first, second = _identity(run1), _identity(run2)
+    # _identity checked each full payload against its own receipt. Reusing
+    # the same rubric through assess() changes only its provenance label.
+    if "rubric" in run1 and "rubric" in run2:
+        from .receipt import rubric_hash
+
+        for run, identity in ((run1, first), (run2, second)):
+            measuring = dict(run["rubric"])
+            measuring.pop("rubric_source", None)
+            identity["rubric"] = rubric_hash(measuring)
+    for field, left in first.items():
+        right = second[field]
+        if left and right and left != right:
+            raise ValueError(f"Different {field} hashes")
+        identities[field] = "matching" if left and right else "unknown"
 
     matched = sorted(set(s1.keys()) & set(s2.keys()))
     only1 = sorted(set(s1.keys()) - set(s2.keys()))
@@ -132,6 +172,25 @@ def cohens_kappa(
     a = [s1[name] for name in matched]
     b = [s2[name] for name in matched]
     kappa = _pairwise_kappa(a, b)
+    estimate = None if kappa is None else round(kappa, 4)
+    limitations = []
+    if kappa is None:
+        limitations.append("undefined_constant_marginals")
+    if bool(first["source_layout"]) != bool(second["source_layout"]):
+        limitations.append("missing_source_layout")
+    if only1 or only2:
+        limitations.append("partial_overlap")
+    if len(s1) != len(run1["per_dim_scores"]) or len(s2) != len(run2["per_dim_scores"]):
+        limitations.append("unscored_rows")
+
+    for run in (run1, run2):
+        recorded = run.get("receipt", {}).get("pipeline", {}).get("coverage")
+        coverage = run.get("coverage", recorded)
+        if recorded is not None and recorded != coverage:
+            raise ValueError("Coverage differs from its receipt")
+        if coverage is not None and coverage.get("status") != "complete":
+            if "incomplete_target_coverage" not in limitations:
+                limitations.append("incomplete_target_coverage")
 
     per_dim = [
         {"dim_name": name, "score_run1": s1[name], "score_run2": s2[name]}
@@ -139,7 +198,12 @@ def cohens_kappa(
     ]
 
     return {
-        "mean_kappa": round(kappa, 4),
+        "mean_kappa": None if limitations else estimate,
+        "matched_kappa": estimate,
+        "observed_agreement": sum(x == y for x, y in zip(a, b)) / len(a),
+        "limitations": limitations,
+        "identity": identities,
+        "scope": "Binned score agreement only. Correctness and independence are untested.",
         "matched_dims": len(matched),
         "unmatched_run1": only1,
         "unmatched_run2": only2,
@@ -150,8 +214,13 @@ def cohens_kappa(
 
 def kappa_from_paths(run1_path: str, run2_path: str) -> dict[str, Any]:
     """Load two hermes-rubric JSON outputs and compute their kappa."""
-    r1 = json.loads(Path(run1_path).expanduser().read_text())
-    r2 = json.loads(Path(run2_path).expanduser().read_text())
+    def unique(pairs):
+        if len(pairs) != len(dict(pairs)):
+            raise ValueError("Duplicate JSON key in assessment")
+        return dict(pairs)
+
+    r1 = json.loads(Path(run1_path).expanduser().read_text(), object_pairs_hook=unique)
+    r2 = json.loads(Path(run2_path).expanduser().read_text(), object_pairs_hook=unique)
     return cohens_kappa(r1, r2)
 
 
@@ -170,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         report = kappa_from_paths(args.run1, args.run2)
-    except (FileNotFoundError, ValueError) as e:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
 

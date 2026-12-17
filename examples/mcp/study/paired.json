@@ -1,0 +1,54 @@
+{
+  "schema_version": "mcp-blind/1",
+  "receipt": {
+    "key_sha256": "3b8c229d30890e5ca783e637c9e9819c4f29572ea05af49dc5986af0cf3e2561",
+    "choices_sha256": "a7f043c6259d1527ef12a94b874757dd85debc675077a0589ebad48d88ac602a",
+    "answers_sha256": "b46c7a4ff5c851b08e95d0a7c85fc4f417bca40aad77274de4d761befad67853"
+  },
+  "target_pairs": 1,
+  "correct_tools": 1,
+  "correct_calls": 1,
+  "replayed_calls": 1,
+  "with_mcp_correct": 1,
+  "without_mcp_correct": 0,
+  "improved_pairs": 1,
+  "tied_pairs": 0,
+  "harmed_pairs": 0,
+  "no_mcp_abstentions": 2,
+  "negative_control_pairs": 1,
+  "negative_controls_abstained": 1,
+  "cases": [
+    {
+      "case": "reading",
+      "server": "fixture",
+      "version": "demo",
+      "task": "Reading at A",
+      "with_mcp": "p_0278791f36b14ba8da52e88d",
+      "without_mcp": "p_95ac261481f67a84f63aaf3e",
+      "tool_correct": true,
+      "arguments_correct": true,
+      "recorded_result_available": true,
+      "replayed": true,
+      "control_abstained": true,
+      "with_mcp_correct": true,
+      "without_mcp_correct": false,
+      "paired_delta": 1
+    },
+    {
+      "case": "control",
+      "server": "fixture",
+      "version": "demo",
+      "task": null,
+      "with_mcp": "p_52cdb344c740810e2d75b4c0",
+      "without_mcp": "p_ec68edd48b0545d969d5f0af",
+      "tool_correct": true,
+      "arguments_correct": true,
+      "recorded_result_available": false,
+      "replayed": false,
+      "control_abstained": true,
+      "with_mcp_correct": true,
+      "without_mcp_correct": true,
+      "paired_delta": 0
+    }
+  ]
+}

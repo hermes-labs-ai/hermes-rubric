@@ -13,12 +13,9 @@ Auto-detection is unchanged: only built-ins participate in `detect()` priority,
 which preserves INTENT.md's invariant that backend selection cannot be
 overridden via env vars or third-party plugins.
 
-Context-compensation: when the claude-cli backend is available and
-ANTHROPIC_API_KEY is set, we invoke it in `--bare` mode to strip hooks, LSP,
-plugin sync, auto-memory, CLAUDE.md discovery, and keychain reads, preventing
-the scoring subprocess from inheriting session context that would bias its
-judgment. If ANTHROPIC_API_KEY is not set, --bare cannot be used; we fall
-back to non-bare --print and surface that in the receipt.
+Claude Code is invoked with tools, user-configured MCP servers and session
+persistence disabled. ANTHROPIC_API_KEY additionally enables bare mode.
+Subscription-authenticated runs remain contextual, as shown in the receipt.
 """
 
 import json
@@ -26,6 +23,7 @@ import os
 import shutil
 import subprocess
 import time
+import urllib.parse
 import urllib.request
 import urllib.error
 import warnings
@@ -58,7 +56,22 @@ _GEMINI_MIN_INTERVAL_S = 4.5
 _gemini_last_call_t: list[float] = [0.0]
 
 _OPENAI_DEFAULT_MODEL = "gpt-6-luna"
+_OPENAI_COMPATIBLE_DEFAULT_MODEL = "gpt-4o-mini"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+# https://developers.openai.com/api/docs/guides/data-residency#support-by-region
+_OPENAI_API_HOSTS = frozenset({
+    "api.openai.com",
+    "us.api.openai.com",
+    "eu.api.openai.com",
+    "au.api.openai.com",
+    "ca.api.openai.com",
+    "jp.api.openai.com",
+    "in.api.openai.com",
+    "sg.api.openai.com",
+    "kr.api.openai.com",
+    "gb.api.openai.com",
+    "ae.api.openai.com",
+})
 
 _OLLAMA_DEFAULT_MODEL = "qwen3.5:9b"
 _OLLAMA_FALLBACK_MODELS = ["gemma3:12b", "gemma3:4b", "mistral:7b", "qwen3.5:4b"]
@@ -166,18 +179,8 @@ def detect() -> BackendName:
     INTENT.md invariant that backend selection priority cannot be perturbed
     by env vars or third-party plugins.
     """
-    if shutil.which("claude"):
-        try:
-            r = subprocess.run(
-                ["claude", "--print", "ping"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            if r.returncode == 0:
-                return "claude-cli"
-        except (subprocess.TimeoutExpired, FileNotFoundError):  # noqa: silent
-            pass
+    if _ClaudeCLIBackend().availability():
+        return "claude-cli"
 
     if shutil.which("ollama"):
         try:
@@ -229,19 +232,28 @@ def _claude_cli_uses_bare() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
-def _call_claude_cli(prompt: str, max_tokens: int) -> str:
-    """Invoke `claude --print` with context compensation when possible."""
-    cmd = ["claude", "--print"]
-    model = os.environ.get("HERMES_RUBRIC_CLAUDE_MODEL", "claude-haiku-4-5")
-    cmd += ["--model", model]
+def _claude_cli_command(model: str | None = None) -> list[str]:
+    cmd = [
+        "claude", "--print",
+        "--tools", "",
+        "--disallowed-tools", "*",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--no-session-persistence",
+    ]
+    if model is not None:
+        cmd.extend(("--model", model))
     if _claude_cli_uses_bare():
         cmd.append("--bare")
-    else:
-        cmd.append("--exclude-dynamic-system-prompt-sections")
-    cmd.append(prompt)
+    return cmd
 
+
+def _call_claude_cli(prompt: str, max_tokens: int) -> str:
+    """Invoke Claude Code with assessment content on stdin."""
+    model = os.environ.get("HERMES_RUBRIC_CLAUDE_MODEL", "claude-haiku-4-5")
     r = subprocess.run(
-        cmd,
+        _claude_cli_command(model),
+        input=prompt,
         capture_output=True,
         text=True,
         timeout=300,
@@ -274,12 +286,10 @@ def _call_dashscope(prompt: str, max_tokens: int) -> str:
     req = urllib.request.Request(
         _DASHSCOPE_URL,
         data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
     try:
         with urllib.request.urlopen(req, timeout=300) as resp:
             data = json.loads(resp.read())
@@ -316,12 +326,10 @@ def _call_gemini(prompt: str, max_tokens: int) -> str:
     req = urllib.request.Request(
         _GEMINI_URL,
         data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
     last_err: Exception | None = None
     for attempt, backoff in enumerate([5, 15, 30, 60]):
         try:
@@ -358,8 +366,10 @@ def _gemini_sampling_options(model: str) -> dict[str, int]:
     return {}
 
 
-def _openai_chat_options(model: str, max_tokens: int) -> dict[str, int | str]:
-    if model == "gpt-6-luna":
+def _openai_chat_options(
+    model: str, max_tokens: int, *, first_party: bool = True,
+) -> dict[str, int | str]:
+    if first_party and model == _OPENAI_DEFAULT_MODEL:
         return {
             "reasoning_effort": "none",
             "temperature": 0,
@@ -382,12 +392,10 @@ def _call_openai(prompt: str, max_tokens: int) -> str:
     req = urllib.request.Request(
         _OPENAI_URL,
         data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
     last_err: Exception | None = None
     for attempt, backoff in enumerate([5, 15, 30, 60]):
         try:
@@ -446,8 +454,20 @@ def _call_ollama(prompt: str, max_tokens: int) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _openai_sdk_uses_openai_endpoint() -> bool:
+    base_url = os.environ.get("OPENAI_BASE_URL")
+    if base_url is None:
+        return True
+    endpoint = urllib.parse.urlsplit(base_url)
+    return endpoint.scheme == "https" and endpoint.hostname in _OPENAI_API_HOSTS
+
+
 def openai_sdk_model() -> str:
-    return os.environ.get("HERMES_RUBRIC_OPENAI_SDK_MODEL", _OPENAI_DEFAULT_MODEL)
+    default_model = (
+        _OPENAI_DEFAULT_MODEL if _openai_sdk_uses_openai_endpoint()
+        else _OPENAI_COMPATIBLE_DEFAULT_MODEL
+    )
+    return os.environ.get("HERMES_RUBRIC_OPENAI_SDK_MODEL", default_model)
 
 
 def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
@@ -474,7 +494,9 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
         model=model,
         messages=[{"role": "user", "content": prompt}],
         # Forward provider options through the older supported SDK as well.
-        extra_body=_openai_chat_options(model, max_tokens),
+        extra_body=_openai_chat_options(
+            model, max_tokens, first_party=_openai_sdk_uses_openai_endpoint(),
+        ),
     )
     return (resp.choices[0].message.content or "").strip()
 
@@ -531,11 +553,14 @@ class _ClaudeCLIBackend:
             return False
         try:
             r = subprocess.run(
-                ["claude", "--print", "ping"],
-                capture_output=True, text=True, timeout=10,
+                _claude_cli_command(),
+                input="ping",
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             return r.returncode == 0
-        except Exception:
+        except (OSError, subprocess.TimeoutExpired):
             return False
 
 

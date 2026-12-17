@@ -5,6 +5,7 @@ mocked SDK call paths, backwards-compat, and entry-point discovery.
 """
 
 import importlib
+import json
 import sys
 import pytest
 from unittest.mock import patch, MagicMock
@@ -172,6 +173,7 @@ def test_openai_sdk_backend_invokes_sdk(
     from hermes_rubric import backends
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     if model_override is None:
         monkeypatch.delenv("HERMES_RUBRIC_OPENAI_SDK_MODEL", raising=False)
     else:
@@ -214,6 +216,91 @@ def test_openai_sdk_backend_invokes_sdk(
         "extra_body": expected_options,
     }
     assert backends.openai_sdk_model() == expected_model
+
+
+@pytest.mark.parametrize(
+    ("base_url", "override", "endpoint", "model", "options"),
+    [
+        (
+            None,
+            None,
+            "https://api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://eu.api.openai.com/v1",
+            "gpt-6-luna",
+            "https://eu.api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://api.openai.com/v1",
+            "gpt-4o",
+            "https://api.openai.com/v1",
+            "gpt-4o",
+            {"seed": 42, "max_tokens": 400},
+        ),
+        (
+            "https://api.openai.com.compatible.example/v1",
+            None,
+            "https://api.openai.com.compatible.example/v1",
+            "gpt-4o-mini",
+            {"seed": 42, "max_tokens": 400},
+        ),
+        (
+            "https://compatible.example/llm/v1",
+            "gpt-6-luna",
+            "https://compatible.example/llm/v1",
+            "gpt-6-luna",
+            {"seed": 42, "max_tokens": 400},
+        ),
+    ],
+)
+def test_openai_sdk_chat_completions_wire(
+    monkeypatch, base_url, override, endpoint, model, options,
+):
+    """Exercise SDK serialization and base-URL handling without network access."""
+    openai = pytest.importorskip("openai")
+    import httpx
+    from hermes_rubric import backends
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    for name, value in (
+        ("OPENAI_BASE_URL", base_url),
+        ("HERMES_RUBRIC_OPENAI_SDK_MODEL", override),
+    ):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": " result "}}]},
+        )
+
+    real_openai = openai.OpenAI
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(
+            openai, "OpenAI", lambda **kwargs: real_openai(http_client=client, **kwargs),
+        )
+        assert backends.call("ping", backend="openai-sdk", max_tokens=400) == "result"
+
+    assert backends.openai_sdk_model() == model
+    request, = requests
+    assert request.method == "POST"
+    assert str(request.url) == f"{endpoint}/chat/completions"
+    assert json.loads(request.content) == {
+        "messages": [{"role": "user", "content": "ping"}],
+        "model": model,
+        "temperature": 0,
+        **options,
+    }
 
 
 def test_openai_sdk_backend_missing_sdk(monkeypatch):

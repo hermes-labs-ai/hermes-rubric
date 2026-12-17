@@ -1,6 +1,6 @@
 ---
 name: hermes-rubric
-description: Assess an agent output or application artifact with cited evidence, coverage facts, dimension scores, and caller-controlled feedback using the Hermes Rubric CLI or Python API.
+description: Use when asked to score an agent response, document, repository artifact or application run against cited evidence, or to render a saved Hermes Rubric assessment as Markdown.
 ---
 
 # Hermes Rubric
@@ -23,7 +23,7 @@ secrets, or authorize communications.
 Preserve the assessment stages: freeze dimensions, weights, and score anchors;
 collect cited evidence and coverage limits per dimension; then score only
 against that evidence with a rationale. Apply the constraints from
-[`_apply_clamps` and `_only_self_marketing`](../../src/hermes_rubric/score.py):
+[`_apply_clamps` and `_only_self_marketing`](https://github.com/hermes-labs-ai/hermes-rubric/blob/d2b5079f634992db30b43c0dc10812426c4b9871/src/hermes_rubric/score.py):
 
 - Score on the 0–10 scale; clamp hedged dimensions to 3–7.
 - Cap a dimension at 3 when `evidence_found=false`.
@@ -41,7 +41,7 @@ ceremony receipt retains its own runner and attestation requirements. Do not
 forge those records or claim their verification for a manual assessment.
 
 For a package-generated result, use an explicitly configured supported backend
-or the existing [plugin protocol](../../docs/BACKENDS.md#plugin-protocol). Keep
+or the existing [plugin protocol](https://github.com/hermes-labs-ai/hermes-rubric/blob/d2b5079f634992db30b43c0dc10812426c4b9871/docs/BACKENDS.md#plugin-protocol). Keep
 the real backend/model identity, result schema, coverage, and receipt intact.
 
 ## Install and choose an entry point
@@ -51,6 +51,13 @@ Install the package in the environment that will run the assessment:
 ```bash
 pip install hermes-rubric
 ```
+
+If the user already has an assessment JSON file, render it locally with
+`hermes-rubric render result.json`. Read the coverage limits before reporting
+scores. Rendering uses the saved result without calling a model.
+
+For a new assessment, confirm which inputs the selected backend may process.
+See [Backends and controlled runs](#backends-and-controlled-runs) before scoring.
 
 Use the CLI for a file or directory. `--intent` and `--context` describe the assessment unless a bundled deterministic `--artifact-class` is selected:
 
@@ -104,7 +111,21 @@ The aggregate is a signal, not a verdict. Keep caller thresholds and runtime mut
 
 ## Backends and controlled runs
 
-Automatic backend selection checks authenticated Claude Code first, then local Ollama. Cloud providers are explicit opt-ins. Pin a backend for controlled workflows, for example:
+Automatic backend selection tries authenticated Claude Code first, then local
+Ollama. Claude Code can send artifact and context excerpts to its configured
+provider. For an assessment that must stay local, explicitly select
+`--backend ollama-local` with a trusted local service and local model. Check
+the selected inputs and the [security policy](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/SECURITY.md)
+before using an external backend.
+
+If `hermes-rubric --help` lists the `backends` command, run
+`hermes-rubric backends` in a trusted environment to see registered names.
+This imports installed backend plugins and does not test provider readiness.
+Select a plugin explicitly with `--backend NAME` using its exact registered
+name. The [backend guide](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md#choose-an-installed-backend-from-the-cli)
+explains the source CLI and older releases.
+
+For example, to select Claude Code explicitly after authorizing its use, run
 
 ```bash
 hermes-rubric \

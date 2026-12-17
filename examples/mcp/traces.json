@@ -1,0 +1,84 @@
+[
+  {
+    "server": "fixture",
+    "version": "demo",
+    "tools": [
+      {
+        "name": "temperature",
+        "description": "Look up the latest air reading in degrees Celsius.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "site"
+          ]
+        }
+      },
+      {
+        "name": "humidity",
+        "description": "Look up relative moisture as a percentage.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "site"
+          ]
+        }
+      }
+    ],
+    "cases": [
+      {
+        "task": "Reading at A",
+        "tool": "temperature",
+        "arguments": {
+          "site": "A"
+        },
+        "expected": "17",
+        "latency_ms": null,
+        "result": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "17"
+              }
+            ],
+            "isError": false
+          }
+        }
+      },
+      {
+        "task": "Unknown station",
+        "tool": "temperature",
+        "arguments": {
+          "site": "marker"
+        },
+        "expected": "Unknown site",
+        "latency_ms": null,
+        "result": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "Unknown site"
+              }
+            ],
+            "isError": true
+          }
+        }
+      }
+    ]
+  }
+]

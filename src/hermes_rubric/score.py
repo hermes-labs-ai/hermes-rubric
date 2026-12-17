@@ -1,15 +1,15 @@
 """Stage 3: score each dimension against evidence, produce aggregate."""
 
-import json
 import sys
 from typing import Any
 
 from . import backends
+from ._replies import decode_reply
 from .evidence import (
     SOURCE_CLASS_WEIGHT,
     BatchParseError,
     BatchTooLarge,
-    _extract_json_array,
+    _match_batch_rows,
 )
 
 _BATCH_PROMPT_CEILING_CHARS = 100_000
@@ -94,15 +94,19 @@ def _pin_dimension_identity(
     score.setdefault("score_rationale", "")
     score.setdefault("evidence_drove_score", "")
     score.setdefault("hedge_applied", False)
+    if dim.get("allowed_source_classes") and not ev.get("citations"):
+        score["score_rationale"] = ev.get("evidence_summary", "No eligible citation.")
+        score["evidence_drove_score"] = ""
     return score
 
 
 def _apply_clamps(s: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
-    """Apply hedge / no-evidence / self-marketing clamps. Mirrors original loop body."""
-    if ev.get("hedge") and (s["score"] < 3 or s["score"] > 7):
-        s["score"] = max(3, min(7, s["score"]))
+    """Apply evidence-based limits to a validated score."""
+    if ev.get("hedge"):
         s["hedge_applied"] = True
-        s["score_rationale"] += " [Score clamped to [3,7] due to low-confidence evidence.]"
+        if s["score"] < 3 or s["score"] > 7:
+            s["score"] = max(3, min(7, s["score"]))
+            s["score_rationale"] += " [Score clamped to [3,7] due to low-confidence evidence.]"
     if not ev.get("evidence_found") and s["score"] > 3:
         s["score"] = 3
         s["score_rationale"] += " [Score capped at 3: no evidence found.]"
@@ -110,7 +114,6 @@ def _apply_clamps(s: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
         s["score"] = 6
         s["score_rationale"] += " [Score capped at 6: all citations are README/doc (self-marketing); no code/test evidence.]"
     s["citation_source_weight"] = _citation_source_weight(ev)
-    s["score"] = max(0, min(10, int(s.get("score", 3))))
     return s
 
 
@@ -122,22 +125,31 @@ def score_dimensions(
 ) -> list[dict[str, Any]]:
     """Score each dimension. Returns list of score dicts.
 
-    If batch=True, attempt one LLM call for all dimensions; fall back to per-dim
-    on parse failure or oversize prompt. dim_id-keyed reassembly preserves
-    rubric dim order regardless of mode.
+    Batch unrestricted dimensions together. Each restricted dimension needs
+    a separate prompt so other dimensions cannot supply ineligible evidence.
+    Reassemble in evidence order, including after a failed batch.
     """
     dims_by_id = {d["id"]: d for d in rubric["dimensions"]}
-
-    if batch and len(evidence_list) > 1:
-        try:
-            return _score_batched(dims_by_id, evidence_list, backend)
-        except (BatchParseError, BatchTooLarge) as e:
-            print(f"[hermes-rubric] batched score failed ({e.__class__.__name__}); "
-                  f"falling back to per-dim", file=sys.stderr)
+    batched = {}
+    if batch:
+        shared = [
+            ev for ev in evidence_list
+            if not dims_by_id.get(ev["dim_id"], {}).get("allowed_source_classes")
+        ]
+        if len(shared) > 1:
+            try:
+                results = _score_batched(dims_by_id, shared, backend)
+                batched = {s["dim_id"]: s for s in results}
+            except (BatchParseError, BatchTooLarge) as e:
+                print(f"[hermes-rubric] batched score failed ({e.__class__.__name__}); "
+                      f"falling back to per-dim", file=sys.stderr)
 
     scores = []
     for ev in evidence_list:
         dim_id = ev["dim_id"]
+        if dim_id in batched:
+            scores.append(batched[dim_id])
+            continue
         dim = dims_by_id.get(dim_id, {})
         s = _score_one(dim, ev, backend)
         s = _pin_dimension_identity(s, ev, dim)
@@ -177,26 +189,21 @@ def _score_batched(
 
     raw = backends.call(prompt, backend=backend)
     expected_ids = {ev["dim_id"] for ev in evidence_list}
-    parsed = _extract_json_array(raw, expected_ids)
-    by_id = {item["dim_id"]: item for item in parsed if isinstance(item, dict) and "dim_id" in item}
-    missing_ids = expected_ids - by_id.keys()
-    if missing_ids:
-        raise BatchParseError(
-            f"batched score response missing dim_ids {sorted(missing_ids)}"
-        )
+    try:
+        rows = decode_reply(raw, "score")
+        if not isinstance(rows, list):
+            raise ValueError("Expected a JSON array of scores")
+        parsed = _match_batch_rows(rows, expected_ids)
+        for row in parsed:
+            _validate_score(row, row["dim_id"])
+    except ValueError as exc:
+        raise BatchParseError(str(exc)) from exc
+    by_id = {item["dim_id"]: item for item in parsed}
 
     scores = []
     for ev in evidence_list:
         dim = dims_by_id.get(ev["dim_id"], {})
         s = by_id[ev["dim_id"]]
-        # Fill non-identity contract fields from defaults.
-        s.setdefault("score_rationale", "")
-        s.setdefault("evidence_drove_score", "")
-        s.setdefault("hedge_applied", False)
-        try:
-            s["score"] = _coerce_score(s, ev["dim_id"])
-        except ValueError as exc:
-            raise BatchParseError(str(exc)) from exc
         s = _pin_dimension_identity(s, ev, dim)
         scores.append(_apply_clamps(s, ev))
     return scores
@@ -207,10 +214,10 @@ def _only_self_marketing(ev: dict[str, Any]) -> bool:
     cits = ev.get("citations") or []
     if not cits:
         return False
-    ground_truth = {"code", "test", "config"}
+    implementation_sources = {"code", "test", "config"}
     for c in cits:
         sc = c.get("source_class", "other") if isinstance(c, dict) else "other"
-        if sc in ground_truth:
+        if sc in implementation_sources:
             return False
     # All are readme / doc / other
     return any(isinstance(c, dict) and c.get("source_class") in ("readme", "doc") for c in cits)
@@ -218,7 +225,7 @@ def _only_self_marketing(ev: dict[str, Any]) -> bool:
 
 def _citation_source_weight(ev: dict[str, Any]) -> float:
     """Weighted average of source-class weights across the evidence's citations.
-    1.0 = all ground-truth (code/test); 0.7 = all README/doc; 0.0 = no citations."""
+    1.0 = all code/test; 0.7 = all README/doc; 0.0 = no citations."""
     cits = ev.get("citations") or []
     if not cits:
         return 0.0
@@ -243,40 +250,84 @@ def compute_aggregate(
     Mismatches are surfaced via `id_mismatch_count` in the return dict
     rather than silently zeroing the aggregate.
     """
-    scores_by_id = {s["dim_id"]: s for s in scores if s.get("dim_id")}
-    scores_by_name = {s["dim_name"]: s for s in scores if s.get("dim_name")}
-    scores_by_norm_name = {
-        s.get("dim_name", "").lower().replace(" ", "_").replace("-", "_"): s
-        for s in scores if s.get("dim_name")
-    }
+    dimensions = rubric.get("dimensions") if isinstance(rubric, dict) else None
+    if not isinstance(dimensions, (list, tuple)) or not dimensions:
+        raise ValueError("Expected nonempty rubric dimensions")
+    if not isinstance(scores, (list, tuple)) or len(scores) != len(dimensions):
+        raise ValueError("Need exactly one score per rubric dimension")
 
+    def valid_label(value: Any) -> bool:
+        return isinstance(value, str) and bool(value.strip())
+
+    by_id = {}
+    max_weight = 0
+    for dim in dimensions:
+        if not isinstance(dim, dict) or not all(valid_label(dim.get(k)) for k in ("id", "name")):
+            raise ValueError("Rubric dimensions need a nonempty string ID and name")
+        if dim["id"] in by_id:
+            raise ValueError("Duplicate rubric dimension ID")
+        by_id[dim["id"]] = dim
+        weight = dim.get("weight", 1)
+        if type(weight) not in (int, float) or not 0 < weight < float("inf"):
+            raise ValueError("Invalid dimension weight")
+        max_weight = max(max_weight, weight)
+
+    def normalize(name: str) -> str:
+        return name.lower().replace(" ", "_").replace("-", "_")
+
+    # Resolve each score once. Looking up each dimension independently can
+    # reuse one row twice or silently overwrite duplicate provider output.
+    resolved = {}
+    supplied_ids = set()
+    id_mismatch_count = 0
+    for row in scores:
+        if not isinstance(row, dict) or any(
+            not valid_label(row[k]) for k in ("dim_id", "dim_name") if k in row
+        ):
+            raise ValueError("Expected a score row with string dimension identifiers")
+        key, name = row.get("dim_id"), row.get("dim_name")
+        if key is not None:
+            if key in supplied_ids:
+                raise ValueError("Duplicate score dimension ID")
+            supplied_ids.add(key)
+        if key in by_id:
+            if name and name != by_id[key]["name"]:
+                raise ValueError("Conflicting score ID and name")
+        else:
+            aliases = {normalize(v) for v in (key, name) if v}
+            candidates = [d["id"] for d in dimensions if normalize(d["name"]) in aliases]
+            if len(candidates) != 1:
+                raise ValueError("Unknown or ambiguous score dimension")
+            key = candidates[0]
+            id_mismatch_count += 1
+        if key in resolved:
+            raise ValueError("Duplicate score dimension")
+        if type(row.get("score")) not in (int, float) or not 0 <= row["score"] <= 10:
+            raise ValueError("Invalid dimension score")
+        resolved[key] = row
+
+    # Keep the original arithmetic for ordinary inputs. Only scale when
+    # weights risk underflow or the maximum weighted sum could overflow.
+    scale = None
+    # Leave headroom for rounding as the individual products accumulate.
+    safe_weight = (sys.float_info.max / 2) / (10 * len(dimensions))
+    if not sys.float_info.min <= max_weight <= safe_weight:
+        from fractions import Fraction
+
+        scale = Fraction(max_weight)
     total_weight = 0
     weighted_sum = 0.0
     hedge_dims = []
     dim_summaries = []
-    id_mismatch_count = 0
 
-    for dim in rubric["dimensions"]:
+    for dim in dimensions:
         dim_id = dim["id"]
-        dim_name = dim.get("name", "")
         weight = dim.get("weight", 1)
-        s = scores_by_id.get(dim_id)
-        if s is None:
-            # Fallback 1: LLM put dim NAME in dim_id field
-            s = scores_by_id.get(dim_name) or scores_by_name.get(dim_name)
-            if s is not None:
-                id_mismatch_count += 1
-        if s is None:
-            # Fallback 2: case + whitespace + dash normalization
-            norm = dim_name.lower().replace(" ", "_").replace("-", "_")
-            s = scores_by_id.get(norm) or scores_by_norm_name.get(norm)
-            if s is not None:
-                id_mismatch_count += 1
-        if s is None:
-            continue
+        effective_weight = weight if scale is None else float(Fraction(weight) / scale)
+        s = resolved[dim_id]
         score = s["score"]
-        weighted_sum += score * weight
-        total_weight += weight
+        weighted_sum += score * effective_weight
+        total_weight += effective_weight
         if s.get("hedge_applied") or dim.get("hedge"):
             hedge_dims.append(dim["name"])
         dim_summaries.append({
@@ -287,7 +338,7 @@ def compute_aggregate(
             "hedge": s.get("hedge_applied", False),
         })
 
-    aggregate = round(weighted_sum / total_weight, 1) if total_weight > 0 else 0.0
+    aggregate = round(weighted_sum / total_weight, 1)
     return {
         "aggregate": aggregate,
         "max_possible": 10.0,
@@ -307,7 +358,7 @@ def _score_one(
     backend: str | None,
 ) -> dict[str, Any]:
     citations_text = "\n".join(
-        f"  - \"{c.get('quote', '')}\" [{c.get('location', '')}]"
+        f"  - \"{c.get('quote', '')}\" [{c.get('location', '')}] ({c.get('source_class', 'other')})"
         for c in ev.get("citations", [])
     ) or "  (none)"
 
@@ -323,33 +374,20 @@ def _score_one(
     )
 
     raw = backends.call(prompt, backend=backend)
-    result = _extract_json(raw)
-
-    # Clamp score to valid range
-    result["score"] = max(0, min(10, _coerce_score(result, ev["dim_id"])))
+    result = decode_reply(raw, "score")
+    _validate_score(result, ev["dim_id"])
     return result
 
 
-def _coerce_score(result: Any, dim_id: str) -> int:
-    try:
-        return int(result["score"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(
-            f"Invalid or missing score in response for dimension {dim_id!r}"
-        ) from exc
-
-
-def _extract_json(text: str) -> dict[str, Any]:
-    text = text.strip()
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:  # noqa: silent
-        pass
-    start = text.find("{")
-    end = text.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        try:
-            return json.loads(text[start:end + 1])
-        except json.JSONDecodeError:  # noqa: silent
-            pass
-    raise ValueError(f"Cannot extract JSON from score response: {text[:300]}")
+def _validate_score(row: Any, dim_id: str) -> None:
+    """Check provider fields before applying any evidence-based score caps."""
+    if not isinstance(row, dict):
+        raise ValueError(f"Expected a score object for dimension {dim_id!r}")
+    value = row.get("score")
+    if type(value) is not int or not 0 <= value <= 10:
+        raise ValueError(f"Expected an integer score from 0 to 10 for dimension {dim_id!r}")
+    for key in ("score_rationale", "evidence_drove_score"):
+        if key in row and not isinstance(row[key], str):
+            raise ValueError(f"Expected text for {key} in dimension {dim_id!r}")
+    if "hedge_applied" in row and not isinstance(row["hedge_applied"], bool):
+        raise ValueError(f"Expected a boolean hedge_applied for dimension {dim_id!r}")

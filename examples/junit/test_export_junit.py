@@ -79,6 +79,22 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(self.run_export(f"duplicate={duplicate}").returncode, 2)
         self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
 
+    def test_reject_unsupported_producer_and_schema_versions(self):
+        source = self.folder / "unsupported.json"
+        for location, field, value in (
+            ("result", "schema_version", "2.0"),
+            ("receipt", "receipt_version", "2.0"),
+            ("receipt", "tool_version", "hermes-rubric 99.0.0"),
+            ("receipt", "tool_version", "hermes-rubric 1.3.0+local"),
+        ):
+            result = json.loads((FIXTURES / "complete.json").read_bytes())
+            fields = result if location == "result" else result[location]
+            fields[field] = value
+            source.write_text(json.dumps(result))
+            with self.subTest(field=field, value=value):
+                self.assertEqual(self.run_export(f"unsupported={source}").returncode, 2)
+                self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
+
     def test_reject_missing_rubric_fields_and_too_few_dimensions(self):
         valid = json.loads((FIXTURES / "complete.json").read_bytes())
         for modification in ("missing required field", "too few dimensions"):

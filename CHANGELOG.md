@@ -1,12 +1,39 @@
 # Changelog
 
-## [Unreleased]
+## Unreleased
 
-### Changed
+- [Evidence collection](docs/ARCHITECTURE.md#evidence-stage) retries malformed
+  batches individually. An invalid individual reply stops assessment before
+  scoring (CLI exit 3). Partly supported claims and grounded claims with
+  missing confidence now receive a low-confidence hedge.
 
-- Use GPT-6 Luna by default for the opt-in OpenAI REST and SDK backends ahead
-  of GPT-4o mini's retirement. See [OpenAI model selection](docs/BACKENDS.md#openai-model-selection)
-  for model overrides and guidance on comparing scores.
+- [Scoring](docs/ARCHITECTURE.md#score-stage) now requires integer JSON
+  scores from providers. Invalid batches retry per dimension. Invalid
+  individual replies fail scoring instead of entering the aggregate.
+
+- [Correct the batch study](experiments/batch-equiv-2026-04-25/RESULTS.md) and
+  [repeatability interpretation](evals/repeatability/INTERPRETATION.md).
+- [Agreement reports](docs/CLI.md#kappa) can return null for `mean_kappa`.
+  Callers should inspect coverage and identity before using the estimate.
+- [Aggregation](src/hermes_rubric/score.py) raises `ValueError` for empty,
+  ambiguous or incomplete score assignments. An observed zero remains valid.
+- Use GPT-6 Luna by default for the opt-in OpenAI REST and SDK backends on
+  OpenAI endpoints ahead of GPT-4o mini's retirement. See
+  [OpenAI model selection](docs/BACKENDS.md#openai-model-selection) for model
+  overrides and guidance on comparing scores.
+
+## [1.3.2]
+
+### Security
+
+- Use a restricted Claude Code invocation for assessment and availability
+  calls. Pass assessment prompts through standard input.
+- Bind OpenAI, Gemini, and DashScope REST authorization to the original
+  request.
+- Build release artifacts in a fresh environment from hash-locked wheels
+  and document provider data handling.
+
+## [1.3.1]
 
 ### Fixed
 

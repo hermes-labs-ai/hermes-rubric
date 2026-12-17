@@ -1,0 +1,43 @@
+[
+  {
+    "server": "fixture",
+    "version": "demo",
+    "task": "Reading at A",
+    "tool": "temperature",
+    "arguments": {
+      "site": "A"
+    },
+    "is_error": false,
+    "assertions": [
+      {
+        "path": [
+          "content",
+          0,
+          "text"
+        ],
+        "equals": "17"
+      }
+    ]
+  },
+  {
+    "server": "fixture",
+    "version": "demo",
+    "task": "Unknown station",
+    "tool": "temperature",
+    "arguments": {
+      "site": "marker"
+    },
+    "is_error": true,
+    "forbidden": "marker",
+    "assertions": [
+      {
+        "path": [
+          "content",
+          0,
+          "text"
+        ],
+        "contains": "Unknown site"
+      }
+    ]
+  }
+]

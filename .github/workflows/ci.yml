@@ -66,6 +66,14 @@ jobs:
           python -m venv "$tmp/wheel-venv"
           "$tmp/wheel-venv/bin/python" -m pip install dist/*.whl
           "$tmp/wheel-venv/bin/hermes-rubric" --help
+          "$tmp/wheel-venv/bin/python" -I examples/junit/make_fixtures.py "${RUNNER_TEMP}/wheel-assessments"
+
+      - name: Gate a native assessment from the built wheel
+        uses: ./.github/actions/assessment-gate
+        with:
+          minimum-score: "9"
+          report-path: ${{ runner.temp }}/wheel-assessment.xml
+          cases: wheel=${{ runner.temp }}/wheel-assessments/complete.json
 
       - name: Test the exact source distribution
         shell: bash
@@ -114,3 +122,79 @@ jobs:
           profile: batch_runs_manifest
           config: .github/csv-quality-gate-manifest.toml
           summary: true
+
+  assessment-gate:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - fixture: complete
+            outcome: success
+            report-count: failures
+            expected-count: 0
+          - fixture: below
+            outcome: failure
+            report-count: failures
+            expected-count: 1
+          - fixture: partial
+            outcome: failure
+            report-count: skipped
+            expected-count: 1
+          - fixture: unavailable
+            outcome: failure
+            report-count: errors
+            expected-count: 1
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10"
+
+      - name: Generate 1.3.0 assessments with scripted responses
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/rubric-producer"
+          producer="${RUNNER_TEMP}/rubric-producer/bin/python"
+          "$producer" -m pip install --only-binary=:all: hermes-rubric==1.3.0
+          "$producer" -I examples/junit/make_fixtures.py "${RUNNER_TEMP}/assessments"
+
+      - name: Test the exporter against its frozen fixtures
+        if: matrix.fixture == 'complete'
+        run: HERMES_JUNIT_SCRATCH="$RUNNER_TEMP" python3 -m unittest discover -s examples/junit
+
+      - name: Copy the frozen 1.2.3 assessment to a path with spaces
+        run: cp examples/junit/fixtures/complete.json "${RUNNER_TEMP}/complete assessment.json"
+
+      - name: Run the assessment gate
+        id: gate
+        uses: ./.github/actions/assessment-gate
+        continue-on-error: true
+        with:
+          minimum-score: "8"
+          report-path: ${{ runner.temp }}/rubric gate.xml
+          cases: |
+            primary=${{ runner.temp }}/assessments/${{ matrix.fixture }}.json
+            secondary=${{ runner.temp }}/complete assessment.json
+
+      - name: Check the step outcome and the JUnit report
+        env:
+          ACTUAL_OUTCOME: ${{ steps.gate.outcome }}
+          EXPECTED_OUTCOME: ${{ matrix.outcome }}
+          COUNT_NAME: ${{ matrix.report-count }}
+          EXPECTED_COUNT: ${{ matrix.expected-count }}
+        run: |
+          test "$ACTUAL_OUTCOME" = "$EXPECTED_OUTCOME"
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "rubric gate.xml")
+          assert report.getroot().attrib["tests"] == "2"
+          for count in ("failures", "errors", "skipped"):
+              expected = os.environ["EXPECTED_COUNT"] if count == os.environ["COUNT_NAME"] else "0"
+              assert report.getroot().attrib[count] == expected
+          PY

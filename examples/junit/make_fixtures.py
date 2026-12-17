@@ -74,8 +74,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
-    if __version__ != "1.2.3":
-        parser.error("Install hermes-rubric==1.2.3 to generate the fixtures")
+    versions = ("1.2.3", "1.3.0", "1.3.1", "1.3.2")
+    if __version__ not in versions:
+        parser.error(f"Install a supported Hermes Rubric version: {', '.join(versions)}")
     if args.directory.is_symlink() or (
         args.directory.exists()
         and (not args.directory.is_dir() or any(args.directory.iterdir()))

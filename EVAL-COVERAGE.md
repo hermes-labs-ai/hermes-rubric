@@ -17,7 +17,10 @@ These checks license bounded compatibility and packaging claims for the exact re
 
 ## Existing bounded evidence
 
-The committed batch-equivalence report documents agreement between batched and per-dimension execution on its frozen fixtures. Its own limitations govern the claim; it is not a human-validity or “better than raw judge” result.
+The [corrected batch study](experiments/batch-equiv-2026-04-25/RESULTS.md)
+found mismatches between frozen evidence and planned dimensions. Batch
+equivalence remains unestablished. The [offline checks](tests/test_batch_audit.py)
+show how matching scores can hide opposing hedge flags.
 
 ## Still unproven
 
