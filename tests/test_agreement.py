@@ -131,3 +131,33 @@ def test_kappa_cli_writes_report(tmp_path, capsys):
 def test_kappa_cli_missing_file_returns_nonzero(tmp_path):
     rc = kappa_main(["--run1", str(tmp_path / "nope.json"), "--run2", str(tmp_path / "nope.json")])
     assert rc == 1
+
+
+# ----- clamped scores are reported, not silently counted as agreement (#123) -----
+
+def test_out_of_range_scores_are_counted_as_clamped():
+    # 11 clamps to 10 and -3 to 0, so 11 vs 10 would otherwise look like
+    # perfect agreement.
+    result = cohens_kappa(_run({"a": 11}), _run({"a": 10}), warn_stream=io.StringIO())
+    assert result["clamped_run1"] == 1
+    assert result["clamped_run2"] == 0
+
+    result = cohens_kappa(_run({"a": -3}), _run({"a": 0}), warn_stream=io.StringIO())
+    assert result["clamped_run1"] == 1
+
+
+def test_a_clamped_score_emits_a_warning():
+    stream = io.StringIO()
+    cohens_kappa(_run({"a": 11}), _run({"a": 10}), warn_stream=stream)
+    warning = stream.getvalue()
+    assert "clamp" in warning.lower()
+    assert "a" in warning
+
+
+def test_in_range_scores_are_byte_identical_to_before():
+    stream = io.StringIO()
+    result = cohens_kappa(_run({"a": 3, "b": 7}), _run({"a": 3, "b": 8}), warn_stream=stream)
+    assert result["clamped_run1"] == 0 and result["clamped_run2"] == 0
+    assert stream.getvalue() == ""
+    # po=0.5, pe=0.25 (one shared category out of two each) -> kappa=1/3
+    assert result["mean_kappa"] == pytest.approx(0.3333, abs=0.0001)

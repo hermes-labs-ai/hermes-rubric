@@ -41,7 +41,18 @@ def _bin_score(score: float | int) -> int:
 
 def _scores_by_name(run: dict[str, Any]) -> dict[str, int]:
     """Extract {dim_name: binned_score} from a hermes-rubric run dict."""
+    return _scores_and_clamped(run)[0]
+
+
+def _scores_and_clamped(run: dict[str, Any]) -> tuple[dict[str, int], list[tuple[str, Any]]]:
+    """{dim_name: binned_score} plus the entries whose score was clamped.
+
+    `_bin_score` clamps out-of-range values, which is deliberate for display
+    but turns a real disagreement (11 vs 10) into agreement in kappa. The
+    caller reports the clamped entries instead of hiding them (#123).
+    """
     out: dict[str, int] = {}
+    clamped: list[tuple[str, Any]] = []
     for entry in run.get("per_dim_scores", []):
         if not isinstance(entry, dict):
             continue
@@ -50,8 +61,13 @@ def _scores_by_name(run: dict[str, Any]) -> dict[str, int]:
             continue
         if "score" not in entry:
             continue
-        out[name] = _bin_score(entry["score"])
-    return out
+        binned = _bin_score(entry["score"])
+        # The raw value tells whether the bin was clamped; comparing it with
+        # the bin avoids re-doing the conversion _bin_score already did.
+        if not 0 <= float(entry["score"]) <= 10:
+            clamped.append((name, entry["score"]))
+        out[name] = binned
+    return out, clamped
 
 
 def _pairwise_kappa(a: list[int], b: list[int], categories: int = 11) -> float:
@@ -109,8 +125,18 @@ def cohens_kappa(
         run but not the other. A non-empty list emits a stderr warning.
       - ``categories``: 11 (0..10 integer bins).
     """
-    s1 = _scores_by_name(run1)
-    s2 = _scores_by_name(run2)
+    s1, clamped1 = _scores_and_clamped(run1)
+    s2, clamped2 = _scores_and_clamped(run2)
+
+    for label, clamped in (("run1", clamped1), ("run2", clamped2)):
+        if clamped and warn_stream is not None:
+            shown = ", ".join(f"{name}={value!r}" for name, value in clamped[:5])
+            more = "" if len(clamped) <= 5 else f" (+{len(clamped) - 5} more)"
+            warn_stream.write(
+                f"[hermes-rubric] WARNING: {len(clamped)} score(s) outside 0..10 in {label} "
+                f"were clamped to a category: {shown}{more}. Kappa treats them as that "
+                f"category, so agreement can be inflated.\n"
+            )
 
     matched = sorted(set(s1.keys()) & set(s2.keys()))
     only1 = sorted(set(s1.keys()) - set(s2.keys()))
@@ -145,6 +171,8 @@ def cohens_kappa(
         "unmatched_run2": only2,
         "per_dimension": per_dim,
         "categories": 11,
+        "clamped_run1": len(clamped1),
+        "clamped_run2": len(clamped2),
     }
 
 
