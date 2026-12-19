@@ -56,10 +56,11 @@ _GEMINI_MIN_INTERVAL_S = 4.5
 _gemini_last_call_t: list[float] = [0.0]
 
 _OPENAI_DEFAULT_MODEL = "gpt-6-luna"
+_OPENAI_UAE_DEFAULT_MODEL = "gpt-5.6-luna"
 _OPENAI_SDK_LEGACY_DEFAULT_MODEL = "gpt-4o-mini"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 # https://developers.openai.com/api/docs/guides/data-residency#api-endpoint-tool-and-model-support
-# The UAE processing endpoint lists a different set of Chat Completions models.
+# The UAE processing endpoint supports GPT-5.6 Luna for Chat Completions.
 _OPENAI_LUNA_DEFAULT_HOSTS = frozenset({
     "api.openai.com",
     "us.api.openai.com",
@@ -370,7 +371,7 @@ def _gemini_sampling_options(model: str) -> dict[str, int]:
 def _openai_chat_options(
     model: str, max_tokens: int, *, first_party: bool = True,
 ) -> dict[str, int | str]:
-    if first_party and model == "gpt-6-luna":
+    if first_party and model in {_OPENAI_DEFAULT_MODEL, _OPENAI_UAE_DEFAULT_MODEL}:
         return {
             "reasoning_effort": "none",
             "temperature": 0,
@@ -464,10 +465,12 @@ def _openai_sdk_https_host() -> str | None:
 
 
 def _openai_sdk_model(host: str | None) -> str:
-    default_model = (
-        _OPENAI_DEFAULT_MODEL if host in _OPENAI_LUNA_DEFAULT_HOSTS
-        else _OPENAI_SDK_LEGACY_DEFAULT_MODEL
-    )
+    if host == "ae.api.openai.com":
+        default_model = _OPENAI_UAE_DEFAULT_MODEL
+    elif host in _OPENAI_LUNA_DEFAULT_HOSTS:
+        default_model = _OPENAI_DEFAULT_MODEL
+    else:
+        default_model = _OPENAI_SDK_LEGACY_DEFAULT_MODEL
     return os.environ.get("HERMES_RUBRIC_OPENAI_SDK_MODEL", default_model)
 
 
