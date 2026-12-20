@@ -5,10 +5,11 @@ mocked SDK call paths, backwards-compat, and entry-point discovery.
 """
 
 import importlib
+import json
 import sys
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
+import pytest
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -150,11 +151,33 @@ def test_importing_top_level_package_does_not_import_sdks():
 # ---------------------------------------------------------------------------
 
 
-def test_openai_sdk_backend_invokes_sdk(monkeypatch):
-    """openai-sdk backend uses openai.OpenAI client with temperature=0 and seed."""
+@pytest.mark.parametrize(
+    "model_override, expected_model, expected_options",
+    [
+        (
+            None,
+            "gpt-6-luna",
+            {"temperature": 0, "reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "gpt-4o-mini",
+            "gpt-4o-mini",
+            {"temperature": 0, "seed": 42, "max_tokens": 400},
+        ),
+    ],
+)
+def test_openai_sdk_backend_invokes_sdk(
+    monkeypatch, model_override, expected_model, expected_options,
+):
+    """The SDK forwards the model's request options with the same token limit."""
     from hermes_rubric import backends
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    if model_override is None:
+        monkeypatch.delenv("HERMES_RUBRIC_OPENAI_SDK_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("HERMES_RUBRIC_OPENAI_SDK_MODEL", model_override)
 
     captured = {}
 
@@ -184,13 +207,135 @@ def test_openai_sdk_backend_invokes_sdk(monkeypatch):
     fake_openai.OpenAI = FakeClient
     monkeypatch.setitem(sys.modules, "openai", fake_openai)
 
-    out = backends.call("hi sdk", backend="openai-sdk")
+    out = backends.call("hi sdk", backend="openai-sdk", max_tokens=400)
     assert out == "sdk-response"
-    assert captured["temperature"] == 0
-    assert captured["seed"] == 42
-    assert captured["model"] == backends.openai_sdk_model()
-    assert captured["api_key"] == "test-key"
-    assert captured["messages"][0]["content"] == "hi sdk"
+    assert captured == {
+        "api_key": "test-key",
+        "model": expected_model,
+        "messages": [{"role": "user", "content": "hi sdk"}],
+        "extra_body": expected_options,
+    }
+    assert backends.openai_sdk_model() == expected_model
+
+
+@pytest.mark.parametrize(
+    ("base_url", "override", "endpoint", "model", "options"),
+    [
+        (
+            None,
+            None,
+            "https://api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://eu.api.openai.com/v1",
+            None,
+            "https://eu.api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://gb.api.openai.com/v1",
+            None,
+            "https://gb.api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://api.openai.com/v1",
+            "gpt-4o",
+            "https://api.openai.com/v1",
+            "gpt-4o",
+            {"seed": 42, "max_tokens": 400},
+        ),
+        (
+            "https://ae.api.openai.com/v1",
+            None,
+            "https://ae.api.openai.com/v1",
+            "gpt-5.6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://ae.api.openai.com/v1",
+            "gpt-6-luna",
+            "https://ae.api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://api.openai.com.compatible.example/v1",
+            None,
+            "https://api.openai.com.compatible.example/v1",
+            "gpt-4o-mini",
+            {"seed": 42, "max_tokens": 400},
+        ),
+        (
+            "https://compatible.example/llm/v1",
+            "gpt-6-luna",
+            "https://compatible.example/llm/v1",
+            "gpt-6-luna",
+            {"seed": 42, "max_tokens": 400},
+        ),
+        (
+            "https://compatible.example/llm/v1",
+            "gpt-5.6-luna",
+            "https://compatible.example/llm/v1",
+            "gpt-5.6-luna",
+            {"seed": 42, "max_tokens": 400},
+        ),
+    ],
+)
+def test_openai_sdk_chat_completions_wire(
+    monkeypatch, base_url, override, endpoint, model, options,
+):
+    """Exercise SDK serialization and base-URL handling without network access."""
+    openai = pytest.importorskip("openai")
+    try:
+        import httpx
+    except ModuleNotFoundError as exc:
+        # Newer OpenAI SDKs can install httpx2 alone.
+        if exc.name != "httpx":
+            raise
+        import httpx2 as httpx
+
+    from hermes_rubric import backends
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    for name, value in (
+        ("OPENAI_BASE_URL", base_url),
+        ("HERMES_RUBRIC_OPENAI_SDK_MODEL", override),
+    ):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": " result "}}]},
+        )
+
+    real_openai = openai.OpenAI
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(
+            openai, "OpenAI", lambda **kwargs: real_openai(http_client=client, **kwargs),
+        )
+        assert backends.call("ping", backend="openai-sdk", max_tokens=400) == "result"
+
+    assert backends.openai_sdk_model() == model
+    request, = requests
+    assert request.method == "POST"
+    assert str(request.url) == f"{endpoint}/chat/completions"
+    assert json.loads(request.content) == {
+        "messages": [{"role": "user", "content": "ping"}],
+        "model": model,
+        "temperature": 0,
+        **options,
+    }
 
 
 def test_openai_sdk_backend_missing_sdk(monkeypatch):
