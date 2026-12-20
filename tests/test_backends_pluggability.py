@@ -291,7 +291,13 @@ def test_openai_sdk_chat_completions_wire(
 ):
     """Exercise SDK serialization and base-URL handling without network access."""
     openai = pytest.importorskip("openai")
-    import httpx
+    try:
+        import httpx
+    except ModuleNotFoundError as exc:
+        # Newer OpenAI SDKs can install httpx2 alone.
+        if exc.name != "httpx":
+            raise
+        import httpx2 as httpx
 
     from hermes_rubric import backends
 
