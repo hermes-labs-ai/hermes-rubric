@@ -11,6 +11,6 @@ permissions:
 
 jobs:
   language-contract:
-    uses: hermes-labs-ai/.github/.github/workflows/reusable-lintlang.yml@882d8edb489d024f20d7de47931c80a6edf3ded2
+    uses: hermes-labs-ai/.github/.github/workflows/reusable-lintlang.yml@06bb5ed84eca7be421c687f781d1651c79b341cb
     with:
       path: "AGENTS.md"
