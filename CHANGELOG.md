@@ -2,6 +2,12 @@
 
 ## [1.3.3]
 
+### Added
+
+- Select a registered backend by name from the
+  [CLI](https://github.com/hermes-labs-ai/hermes-rubric/pull/118).
+  Automatic selection still checks Claude Code and local Ollama.
+
 ### Fixed
 
 - Apply the no-evidence score cap to unsupported positive claims and
@@ -12,6 +18,26 @@
   More of a long context may now reach the selected backend.
 - Record unreadable matches in context loader coverage and fix README
   links for readers on PyPI.
+
+- [File-scoped citations](https://github.com/hermes-labs-ai/hermes-rubric/pull/112)
+  keep quotes within their source file. A rubric can restrict the source
+  classes that a dimension accepts.
+
+- [Evidence collection](docs/ARCHITECTURE.md#evidence-stage) retries malformed
+  batches individually. An invalid individual reply stops assessment before
+  scoring (CLI exit 3). Partly supported claims and grounded claims with
+  missing confidence now receive a low-confidence hedge.
+
+- [Scoring](docs/ARCHITECTURE.md#score-stage) now requires integer JSON
+  scores from providers. Invalid batches retry per dimension. Invalid
+  individual replies fail scoring instead of entering the aggregate.
+
+- [Correct the batch study](experiments/batch-equiv-2026-04-25/RESULTS.md) and
+  [repeatability interpretation](evals/repeatability/INTERPRETATION.md).
+- [Agreement reports](docs/CLI.md#kappa) can return null for `mean_kappa`.
+  Callers should inspect coverage and identity before using the estimate.
+- [Aggregation](src/hermes_rubric/score.py) raises `ValueError` for empty,
+  ambiguous or incomplete score assignments. An observed zero remains valid.
 
 See the [upgrade notes and credits](RELEASE-NOTES-v1.3.3.md) for examples,
 source changes, and guidance on comparing results.

@@ -16,6 +16,25 @@ a result changes.
 - [Rubric validation](https://github.com/hermes-labs-ai/hermes-rubric/pull/105)
   rejects duplicate, blank, and non-string dimension IDs before evidence
   collection. Check saved rubrics for a unique ID on every dimension.
+- [Citations](https://github.com/hermes-labs-ai/hermes-rubric/pull/112)
+  must match the quoted file. If you restrict a dimension to certain source
+  classes, each restricted dimension gets its own scoring call. This can
+  increase the number of calls even in batch mode.
+
+## Check provider replies and agreement reports
+
+If you use a [registered backend](https://github.com/hermes-labs-ai/hermes-rubric/pull/118),
+you can now select it by name from the CLI. Check your adapter against the
+[evidence](https://github.com/hermes-labs-ai/hermes-rubric/pull/120) and
+[score](https://github.com/hermes-labs-ai/hermes-rubric/pull/119) contracts.
+Return scores as JSON integers. For example, use `8` in place of `8.0` or
+`"8"`. Rubric retries malformed batches one dimension at a time. An invalid
+individual reply stops the assessment.
+
+[Agreement reports](https://github.com/hermes-labs-ai/hermes-rubric/pull/114)
+can return `null` for `mean_kappa`. Check which dimensions were comparable
+before applying a threshold. The corrected batch study withdraws its
+earlier equivalence claim.
 
 ## Check the context you send to the model
 

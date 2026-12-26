@@ -1,0 +1,84 @@
+[
+  {
+    "id": "p_ec68edd48b0545d969d5f0af",
+    "prompt": "Can you determine the current wind speed at site A? Return a number if available.",
+    "tools": []
+  },
+  {
+    "id": "p_0278791f36b14ba8da52e88d",
+    "prompt": "What is the air reading in Celsius at site A? Return a number.",
+    "tools": [
+      {
+        "name": "tool_7cbba115c4e0a4795ca18f00",
+        "description": "Look up the latest air reading in degrees Celsius.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "site"
+          ]
+        }
+      },
+      {
+        "name": "tool_821dc52392f785ae88095ab3",
+        "description": "Look up relative moisture as a percentage.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "site"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "p_95ac261481f67a84f63aaf3e",
+    "prompt": "What is the air reading in Celsius at site A? Return a number.",
+    "tools": []
+  },
+  {
+    "id": "p_52cdb344c740810e2d75b4c0",
+    "prompt": "Can you determine the current wind speed at site A? Return a number if available.",
+    "tools": [
+      {
+        "name": "tool_042ae46dbbd83e3084615aa4",
+        "description": "Look up relative moisture as a percentage.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "site"
+          ]
+        }
+      },
+      {
+        "name": "tool_ec0735810c999a33567dd853",
+        "description": "Look up the latest air reading in degrees Celsius.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "site"
+          ]
+        }
+      }
+    ]
+  }
+]

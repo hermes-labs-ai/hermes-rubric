@@ -1,10 +1,15 @@
 # Hermes Rubric assessment
 
-> **Hold for wider inspection.** The score meets the [example policy](../README.md)
-> minimum. The policy also requires complete coverage. This report renders
-> the [checked-in synthetic assessment JSON](../fixtures/partial.json). The
-> [offline walkthrough](../../../docs/quickstart.md#create-a-markdown-report-offline)
-> shows how to generate a fresh assessment and report.
+**Why hold a 9/10?** Compare the citation with the
+[synthetic dispatch note](../make_fixtures.py#L14-L15).
+
+> **Cited** — Pickup confirmation recorded.
+>
+> **Outside the inspected text** — The dispatch record has a separate review step.
+
+The [scripted score](../fixtures/partial.json) meets the minimum.
+The [example policy](../README.md) also requires complete coverage.
+Inspect the whole note before relying on the result.
 
 ## Coverage
 
@@ -15,6 +20,15 @@
 - Evidence inspected only the first 29 UTF\-8 bytes of the loaded target representation \(77 bytes\)\.
 
 Uninspected material is not evidence of an absent feature or defect.
+
+With the [CLI installed](../../../docs/quickstart.md#install), run this in
+`examples/junit/fixtures/` to see **29 / 77** in the offline report.
+
+```bash
+hermes-rubric render partial.json
+```
+
+[Compare with a complete assessment at the same score](../../../docs/quickstart.md#create-a-markdown-report-offline).
 
 ## Scores
 

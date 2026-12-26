@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from . import backends
-from .evidence import DEFAULT_TARGET_WINDOW_BYTES, _utf8_prefix
+from .evidence import DEFAULT_TARGET_WINDOW_BYTES, SOURCE_CLASSES, _utf8_prefix
 from .inputs import _validate_window
 from .preambles import wrap_intent_for_rubric
 
@@ -92,6 +92,10 @@ def synthesize(
     # ``target_type`` is caller-bound input metadata, not a field the backend
     # may reclassify while synthesizing the rubric.
     rubric["target_type"] = target_type
+    # Only a caller-provided or pinned rubric may impose source restrictions.
+    for dim in rubric.get("dimensions", []):
+        if isinstance(dim, dict):
+            dim.pop("allowed_source_classes", None)
     _validate_rubric(rubric)
     return rubric
 
@@ -128,6 +132,15 @@ def _validate_rubric(rubric: dict) -> None:
         for field in ("id", "name", "description", "evidence_instructions"):
             if field not in d:
                 raise ValueError(f"Dimension {i} missing field '{field}'")
+        if "allowed_source_classes" in d:
+            allowed = d["allowed_source_classes"]
+            if not isinstance(allowed, list) or not allowed or any(
+                source not in SOURCE_CLASSES for source in allowed
+            ):
+                raise ValueError(
+                    f"Dimension {i} allowed_source_classes must be a nonempty list "
+                    f"drawn from {SOURCE_CLASSES}"
+                )
         dim_id = d["id"]
         if not isinstance(dim_id, str) or not dim_id.strip():
             raise ValueError(f"Dimension {i} must have a non-empty string id")

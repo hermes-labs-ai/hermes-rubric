@@ -1,8 +1,8 @@
 ---
 name: hermes-rubric
-description: Use when you need evidence-first LLM-as-judge scoring for an AI artifact — papers, PRs, prompts, cold emails — that synthesizes a rubric, collects quoted-evidence citations, scores only against that evidence, and hedges dimensions where evidence is thin. Every dimension ties to a file:line or quote, with reproducibility receipts. 7 backends.
+description: Use when asked to assess a paper, pull request, prompt or agent output with evidence and coverage limits, or to render an existing Hermes Rubric report.
 license: MIT
-compatibility: Package commands require Python 3.10+; install via `pip install hermes-rubric` or run standalone via `uvx hermes-rubric`. Package scoring needs a working LLM backend (`claude-cli`, `ollama-local`, `dashscope-qwen`, `google-gemini`, `openai`, `openai-sdk`, `google-genai`) — scoring itself is not zero-LLM.
+compatibility: Install hermes-rubric with Python 3.10+ (see requires-python in pyproject.toml). New assessments need a configured backend. Rendering saved results works offline.
 ---
 
 # hermes-rubric
@@ -11,8 +11,8 @@ hermes-rubric is evidence-first LLM-as-judge scoring for AI artifacts —
 papers, PRs, prompts, cold emails. It synthesizes a rubric (or loads a
 deterministic class template), collects quoted-evidence citations, scores
 only against that collected evidence, and hedges dimensions where evidence
-is thin. Every dimension ties to a `file:line` or quote, with reproducibility
-receipts, across 7 pluggable backends.
+is thin. Check each dimension against its citations and inspect the coverage
+report before interpreting the aggregate.
 
 ## Independent native review
 
@@ -26,11 +26,11 @@ receipts. The commands below describe package scoring.
 - Scoring a single artifact against a synthesized or pinned rubric with
   citation-backed evidence per dimension
 - Using a deterministic class template (`--artifact-class`, e.g.
-  `outreach-email`, `social-post`, `repo-*`) instead of LLM-synthesized rubric
+  `outreach-email`, `social-post`, `repo-readme`) instead of LLM-synthesized rubric
   criteria
 - Comparing artifact quality across model families with a reproducible,
   evidence-anchored scoring receipt
-- Batch scoring (`--batch`) across a directory of targets
+- Rendering a saved assessment offline with `hermes-rubric render result.json`
 
 ## Do not use it for
 
@@ -54,21 +54,19 @@ Or without installing, via [uv](https://docs.astral.sh/uv/):
 uvx hermes-rubric --help
 ```
 
-Score a target against a deterministic class template (needs a configured
-backend, e.g. `--backend claude-cli` with the Claude CLI authenticated, or
-`--backend ollama-local` with a local Ollama model):
+Before scoring, review the inputs and the provider's data handling. For a
+local assessment with a trusted Ollama service and local model, run
 
 ```bash
-uvx hermes-rubric --artifact-class outreach-email --target draft.txt --backend claude-cli
+hermes-rubric --artifact-class outreach-email --target draft.txt --backend ollama-local
 ```
 
-Real output confirmed in this environment (no `--context`/`--artifact-class`
-supplied):
-
-```
-usage: hermes-rubric [-h] [--version] [--intent INTENT] [--context CONTEXT] --target TARGET ...
-hermes-rubric: error: --context is required when --artifact-class/--pin-rubric is not set
-```
+If `hermes-rubric --help` includes the `backends` command, use
+`hermes-rubric backends` to list registered backend names as JSON. This
+imports installed plugins, so use a trusted environment. The list shows
+registration only. Select a plugin by passing its exact name to `--backend`.
+Check [the backend guide](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md#choose-an-installed-backend-from-the-cli)
+for version support.
 
 ## Commands
 
@@ -85,7 +83,8 @@ hermes-rubric --target <path> --pin-rubric <path>        [--backend <backend>]
 - Thin-evidence dimensions are hedged rather than scored with false
   confidence
 - `--out` writes the structured result to a file for downstream tooling
-- `--batch` processes multiple targets in one invocation
+- `--batch` groups work across dimensions of a single assessment. A directory
+  is one target. Run separate assessments for separate results.
 
 ## Common gotchas
 

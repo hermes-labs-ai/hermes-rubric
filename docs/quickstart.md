@@ -78,14 +78,16 @@ assessments before setting up a model.
 
 ## Run one complete synthetic assessment
 
-Everything below is self-contained — no repository checkout, no file you have
-to supply, no undefined variable.
+Copy the whole Bash block, including the parentheses. It creates a sample
+post, assesses it with local Ollama, and prints the scores and citations.
+You can run it from any directory after installing the CLI.
 
 ```bash
+(
 workdir="$(mktemp -d)" || exit 1
-trap 'rm -rf -- "$workdir"' EXIT
+trap 'rm -f -- "$workdir/post.md" "$workdir/result.json"; rmdir -- "$workdir"' EXIT
 
-cat > "$workdir/post.md" <<'EOF'
+cat > "$workdir/post.md" <<'POST' || exit 1
 We rebuilt our ingest pipeline and it is now 40% faster.
 
 The old path re-parsed every record twice. We removed the second
@@ -95,55 +97,15 @@ and after (12.4s -> 7.4s, median of 5 runs).
 
 Caveat: we only measured the JSON ingest path. The CSV path is
 unchanged and was not benchmarked.
-EOF
+POST
 
 hermes-rubric \
   --artifact-class social-post \
   --target "$workdir/post.md" \
   --backend ollama-local \
   --out "$workdir/result.json" \
-  --verbose
-```
+  --verbose || exit $?
 
-`mktemp -d` gives this run a private directory instead of a guessable name in
-shared `/tmp`, so another user on the same machine cannot pre-create or swap the
-files you are about to write and read; the `trap` deletes it when the shell
-exits. The `|| exit 1` matters: without it a failed `mktemp` would leave
-`$workdir` empty, and every path below would collapse to the filesystem root.
-Every path is quoted, because `mktemp -d` may return a name containing spaces.
-Run the read-back block below in the same shell, before that shell exits.
-
-`--artifact-class social-post` loads a bundled rubric instead of
-synthesizing one — its nine dimensions are defined in
-`src/hermes_rubric/classes/social-post.yaml` — so Stage 1 is skipped and the
-dimension set and `stage_1_rubric_hash_sha256` are identical across runs. That
-makes *rubric selection* deterministic. It does not make the scores
-deterministic. `_call_ollama()` in `src/hermes_rubric/backends.py` sends
-`num_predict` and sets `think: false` for Qwen 3.5. Sampling follows the Ollama
-server defaults because the request omits `temperature` and `seed`.
-[Ollama generate API](https://docs.ollama.com/api/generate)
-
-Nothing on this page measures how far repeated runs
-move, so treat repeated scores as unpinned: this page does not show them to be
-identical, and does not show them to differ. The `reproducibility_note` emitted
-by `src/hermes_rubric/receipt.py` does not settle it either: it records the inputs,
-backend and rubric hash, notes that Stage-1 rubric synthesis — bypassed here —
-is not deterministic, and warns that a changed `rubric_hash` means the measuring
-stick itself moved, so scores from runs with different hashes are not directly
-comparable.
-
-The command exits `0` and writes `"$workdir/result.json"`. Exit `0` means the
-pipeline completed and produced that output — it says nothing about the scores,
-and a low aggregate still exits `0`. A nonzero exit is a failure to assess, not
-a verdict: `src/hermes_rubric/cli.py` exits `1` for a backend or input error,
-`2` for Stage 1, `3` for Stage 2 and `4` for Stage 3. Exit `2` is shared —
-argparse also uses it for a CLI usage error, such as a missing `--target` or
-`--pin-rubric` together with `--artifact-class`. A usage error fails before any
-stage runs and prints `usage:`; a Stage-1 failure prints `ERROR in Stage 1`.
-
-## Read the result
-
-```bash
 WORKDIR="$workdir" python3 - <<'EOF'
 import json
 import os
@@ -164,7 +126,46 @@ for evidence in result["evidence_citations"]:
     for citation in evidence["citations"]:
         print(f"  {evidence['dim_id']} <- {citation['location']}: {citation['quote'][:60]}")
 EOF
+)
 ```
+
+The parentheses keep `workdir` and the exit trap in a subshell. Cleanup runs
+as soon as the block finishes, even on failure. It removes only the two named
+files and their empty temporary directory. Your shell keeps its own variables
+and exit handler. If the CLI fails, the block returns its exit status and
+skips the Python reader.
+
+`--artifact-class social-post` loads a bundled rubric instead of
+synthesizing one — its nine dimensions are defined in
+`src/hermes_rubric/classes/social-post.yaml` — so Stage 1 is skipped and the
+dimension set and `stage_1_rubric_hash_sha256` are identical across runs. That
+makes *rubric selection* deterministic. It does not make the scores
+deterministic. `_call_ollama()` in `src/hermes_rubric/backends.py` sends
+`num_predict` and sets `think: false` for Qwen 3.5. Sampling follows the Ollama
+server defaults because the request omits `temperature` and `seed`.
+[Ollama generate API](https://docs.ollama.com/api/generate)
+
+Nothing on this page measures how far repeated runs
+move, so treat repeated scores as unpinned: this page does not show them to be
+identical, and does not show them to differ. The `reproducibility_note` emitted
+by `src/hermes_rubric/receipt.py` does not settle it either: it records the inputs,
+backend and rubric hash, notes that Stage-1 rubric synthesis — bypassed here —
+is not deterministic, and warns that scores from different scoring rules
+are not directly comparable. A changed `rubric_hash` can also reflect the
+source label added when you reuse a generated rubric. The
+[agreement command](CLI.md#kappa) checks both embedded rubrics when available.
+
+On success the CLI writes `"$workdir/result.json"` for the reader.
+Exit `0` means the
+pipeline completed and produced that output — it says nothing about the scores,
+and a low aggregate still exits `0`. A nonzero exit is a failure to assess, not
+a verdict: `src/hermes_rubric/cli.py` exits `1` for a backend or input error,
+`2` for Stage 1, `3` for Stage 2 and `4` for Stage 3. Exit `2` is shared —
+argparse also uses it for a CLI usage error, such as a missing `--target` or
+`--pin-rubric` together with `--artifact-class`. A usage error fails before any
+stage runs and prints `usage:`; a Stage-1 failure prints `ERROR in Stage 1`.
+
+## Read the result
 
 What to assert in your own harness — these hold for any backend:
 

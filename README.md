@@ -2,11 +2,11 @@
 
 <h1>hermes-rubric</h1>
 
-Evidence-first assessment for agent outputs and applications.
+Score agent outputs with citations.
 
 hermes-rubric is developed by [Hermes Labs](https://hermes-labs.ai).
 
-Hermes Labs is an agentic infrastructure company building the reliability layer for autonomous systems.
+Hermes Labs is an independent AI research and agentic infrastructure company building the reliability layer for autonomous systems.
 
 [![PyPI](https://img.shields.io/pypi/v/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
 [![Python](https://img.shields.io/pypi/pyversions/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
@@ -15,14 +15,19 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 </div>
 
-**Product page:** [hermes-labs.ai/hermes-rubric](https://hermes-labs.ai/hermes-rubric)
+[Product page](https://hermes-labs.ai/hermes-rubric) · [Sponsor on GitHub](https://github.com/sponsors/hermes-labs-ai?metadata_source=hermes-rubric-readme)
 
-[Support Hermes Rubric on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai?metadata_source=hermes-rubric-readme).
+**[Open the 9/10 report](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/examples/partial.md)** to see why it’s on hold.
+[Compare coverage offline](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md#create-a-markdown-report-offline)
+without a model or API key.
 
-Hermes turns an artifact into cited evidence, dimension scores, honest coverage facts, and caller-controlled feedback. It measures and explains; your application decides what to do next.
+> Pickup confirmation recorded.
 
-Start with the [offline Markdown report walkthrough](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.0/docs/quickstart.md#create-a-markdown-report-offline)
-to render and inspect saved synthetic assessments without a model or credentials.
+That’s all the evidence collector saw. The next line of the synthetic note
+mentions a separate review. The scripted score meets the minimum.
+This example also requires full coverage. You set the policy.
+
+[Install](https://github.com/hermes-labs-ai/hermes-rubric#install) · [Inspect AI](https://github.com/hermes-labs-ai/hermes-rubric#score-or-rescore-with-inspect-ai) · [CI with JUnit](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
 
 ## Score or rescore with Inspect AI
 
@@ -280,7 +285,7 @@ For evaluation or deployment engineering around a specific application, contact 
 
 ## Integration examples
 
-[Measure MCP behavior](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/mcp-behavior.md) with captured calls, blind tool choices and paired no-tool controls.
+[Measure MCP behavior](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/mcp-behavior.md) with captured calls, blind tool choices and paired no-tool controls. [Verify a sample study offline](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/mcp-behavior.md#verify-a-sample-study-offline) with just Python.
 
 - [Grade support handoffs in Promptfoo](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/promptfoo/)
 - [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
