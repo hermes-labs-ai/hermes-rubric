@@ -6,6 +6,7 @@ import importlib.metadata
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -13,7 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from hermes_rubric import __version__
+from hermes_rubric import __version__, assess
 from hermes_rubric.receipt import build_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,3 +91,31 @@ def test_sbom_identifies_the_current_distribution():
     assert root["version"] == __version__
     assert root["purl"] == root["bom-ref"] == purl
     assert any(entry["ref"] == purl for entry in sbom["dependencies"])
+
+
+@pytest.mark.parametrize("weights", [
+    (1e308, 1e308, 1e308),
+    (10**400, 10**400 // 2, 1),
+    (5e-324, 1e-323, 1.5e-323),
+    (1, 2.5, 3),
+], ids=["overflow", "large-integer", "subnormal", "ordinary"])
+def test_junit_accepts_native_weighted_assessment(weights, tmp_path, monkeypatch):
+    example = ROOT / "examples" / "junit"
+    fixtures = runpy.run_path(str(example / "make_fixtures.py"))
+    rubric = fixtures["RUBRIC"]
+    for dimension, weight in zip(rubric["dimensions"], weights):
+        dimension["weight"] = weight
+    monkeypatch.setattr("hermes_rubric.backends.call", fixtures["scripted_transport"]((7, 8, 9)))
+    result = assess(fixtures["TARGET"], rubric=rubric, backend="synthetic-junit-control")
+    source = tmp_path / "weighted.json"
+    source.write_text(result.to_json(), encoding="utf-8")
+    command = [
+        sys.executable, str(example / "export_junit.py"),
+        "--minimum-score", str(result.aggregate), "--output", str(tmp_path / "report.xml"),
+        f"weighted={source}",
+    ]
+    subprocess.run(command, check=True, timeout=10)
+    tampered = json.loads(source.read_text(encoding="utf-8"))
+    tampered["aggregate"] = 10
+    source.write_text(json.dumps(tampered), encoding="utf-8")
+    assert subprocess.run(command, timeout=10).returncode == 2

@@ -20,6 +20,12 @@ a result changes.
   must match the quoted file. If you restrict a dimension to certain source
   classes, each restricted dimension gets its own scoring call. This can
   increase the number of calls even in batch mode.
+- If only some citations pass, Rubric keeps the accepted quotes and
+  [lowers confidence](https://github.com/hermes-labs-ai/hermes-rubric/pull/120).
+  A high score can drop to the [low-confidence limit of 7](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/src/hermes_rubric/score.py).
+- Use [positive finite weights](https://github.com/hermes-labs-ai/hermes-rubric/pull/114)
+  for every dimension. The JUnit exporter uses the same scaling as the
+  assessment when weights are very large or small.
 
 ## Check provider replies and agreement reports
 

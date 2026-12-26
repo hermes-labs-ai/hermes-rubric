@@ -174,6 +174,20 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(self.run_export(f"inflated={source}").returncode, 2)
         self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
 
+    def test_zero_weights_follow_the_producer_contract(self):
+        result = json.loads((FIXTURES / "complete.json").read_bytes())
+        source = self.folder / "zero.json"
+        for dimension in result["rubric"]["dimensions"]:
+            dimension["weight"] = 0
+        result["aggregate"] = 0.0
+        canonical = json.dumps(result["rubric"], sort_keys=True, ensure_ascii=False).encode()
+        result["receipt"]["pipeline"]["stage_1_rubric_hash_sha256"] = hashlib.sha256(canonical).hexdigest()
+        for version, expected in (("1.3.2", 0), ("1.3.3", 2)):
+            with self.subTest(version=version):
+                result["receipt"]["tool_version"] = f"hermes-rubric {version}"
+                source.write_text(json.dumps(result), encoding="utf-8")
+                self.assertEqual(self.run_export(f"zero={source}", threshold="0").returncode, expected)
+
     def test_accept_native_unequal_and_default_weights_with_rounding(self):
         source = FIXTURES / "weighted.json"
         result = json.loads(source.read_bytes())
