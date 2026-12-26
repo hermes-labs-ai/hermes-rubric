@@ -174,6 +174,19 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(self.run_export(f"inflated={source}").returncode, 2)
         self.assertIsNotNone(ET.parse(self.xml).find(".//error"))
 
+    def test_dimension_scores_follow_the_producer_contract(self):
+        result = json.loads((FIXTURES / "complete.json").read_bytes())
+        source = self.folder / "decimal.json"
+        for score in (8.5, 8.0):
+            result["aggregate"] = score
+            for row in result["per_dim_scores"]:
+                row["score"] = score
+            for version, expected in (("1.3.2", 0), ("1.3.3", 2)):
+                with self.subTest(score=score, version=version):
+                    result["receipt"]["tool_version"] = f"hermes-rubric {version}"
+                    source.write_text(json.dumps(result), encoding="utf-8")
+                    self.assertEqual(self.run_export(f"decimal={source}").returncode, expected)
+
     def test_zero_weights_follow_the_producer_contract(self):
         result = json.loads((FIXTURES / "complete.json").read_bytes())
         source = self.folder / "zero.json"

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from hermes_rubric import __version__, assess
+from hermes_rubric import __version__, assess, backends
 from hermes_rubric.receipt import build_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,7 +105,8 @@ def test_junit_accepts_native_weighted_assessment(weights, tmp_path, monkeypatch
     rubric = fixtures["RUBRIC"]
     for dimension, weight in zip(rubric["dimensions"], weights):
         dimension["weight"] = weight
-    monkeypatch.setattr("hermes_rubric.backends.call", fixtures["scripted_transport"]((7, 8, 9)))
+    # Keep the same module as assess even when plugin tests reload the registry.
+    monkeypatch.setattr(backends, "call", fixtures["scripted_transport"]((7, 8, 9)))
     result = assess(fixtures["TARGET"], rubric=rubric, backend="synthetic-junit-control")
     source = tmp_path / "weighted.json"
     source.write_text(result.to_json(), encoding="utf-8")

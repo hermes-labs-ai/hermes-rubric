@@ -166,6 +166,8 @@ def validate(result):
         "Dimension coverage mismatch",
     )
     require(all(score_is_valid(item["score"]) for item in scores), "Invalid dimension score")
+    if receipt["tool_version"] == "hermes-rubric 1.3.3":
+        require(all(type(item["score"]) is int for item in scores), "Expected integer dimension scores")
     require(result["aggregate"] == native_aggregate(rubric["dimensions"], scores, receipt["tool_version"]),
             "Aggregate disagrees with the dimension scores and rubric weights")
     require(
