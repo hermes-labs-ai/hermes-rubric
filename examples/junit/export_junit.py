@@ -10,8 +10,10 @@ import math
 import os
 import re
 import stat
+import sys
 import tempfile
 from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -22,6 +24,7 @@ SUPPORTED_TOOL_VERSIONS = (
     "hermes-rubric 1.3.0",
     "hermes-rubric 1.3.1",
     "hermes-rubric 1.3.2",
+    "hermes-rubric 1.3.3",
 )
 SOURCE_CLASSES = ("code", "test", "config", "readme", "doc", "other")
 
@@ -87,14 +90,27 @@ def citation_is_valid(citation):
     )
 
 
-def native_aggregate(dimensions, scores):
+def native_aggregate(dimensions, scores, tool_version):
     score_by_id = {item["dim_id"]: item["score"] for item in scores}
+    weights = [dimension.get("weight", 1) for dimension in dimensions]
+    # Match compute_aggregate in src/hermes_rubric/score.py. Before 1.3.3,
+    # zero weights were allowed and the producer did not rescale.
+    if tool_version == "hermes-rubric 1.3.3":
+        for weight in weights:
+            require(type(weight) in (int, float) and 0 < weight < math.inf,
+                    "Invalid dimension weight")
+        maximum = max(weights)
+        safe_weight = (sys.float_info.max / 2) / (10 * len(dimensions))
+        if not sys.float_info.min <= maximum <= safe_weight:
+            scale = Fraction(maximum)
+            weights = [float(Fraction(weight) / scale) for weight in weights]
+    else:
+        for weight in weights:
+            require(type(weight) in (int, float) and math.isfinite(weight) and weight >= 0,
+                    "Invalid dimension weight")
     total_weight = 0
     weighted_sum = 0.0
-    for dimension in dimensions:
-        weight = dimension.get("weight", 1)
-        require(type(weight) in (int, float) and math.isfinite(weight) and weight >= 0,
-                "Invalid dimension weight")
+    for dimension, weight in zip(dimensions, weights):
         total_weight += weight
         weighted_sum += score_by_id[dimension["id"]] * weight
     require(math.isfinite(total_weight) and math.isfinite(weighted_sum), "Invalid weighted score")
@@ -150,7 +166,9 @@ def validate(result):
         "Dimension coverage mismatch",
     )
     require(all(score_is_valid(item["score"]) for item in scores), "Invalid dimension score")
-    require(result["aggregate"] == native_aggregate(rubric["dimensions"], scores),
+    if receipt["tool_version"] == "hermes-rubric 1.3.3":
+        require(all(type(item["score"]) is int for item in scores), "Expected integer dimension scores")
+    require(result["aggregate"] == native_aggregate(rubric["dimensions"], scores, receipt["tool_version"]),
             "Aggregate disagrees with the dimension scores and rubric weights")
     require(
         all(type(item["evidence_found"]) is bool and isinstance(item["citations"], list)
