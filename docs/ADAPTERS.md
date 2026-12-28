@@ -65,15 +65,34 @@ Install the optional scorer integration:
 pip install "hermes-rubric[inspect]"
 ```
 
+Scoring also needs a model backend. The install above provides the Inspect
+adapter. Before running the example, start Ollama and install a supported
+model from the [backend setup guide](quickstart.md#pick-a-backend-explicitly),
+or choose another configured backend explicitly.
+
 Inspect registers it as `hermes_rubric/hermes_rubric_scorer`, so it can score
 new tasks or re-score an existing eval log without changing the evaluated
 agent:
 
 ```bash
-inspect score run.eval \
+inspect score run.eval --output-file graded.eval --action overwrite \
   --scorer hermes_rubric/hermes_rubric_scorer \
+  -S backend=ollama-local \
   -S intent="Assess whether the answer is accurate and evidence-supported."
 ```
+
+Use a fresh output path. This replaces the scores in the new copy and leaves
+`run.eval` intact. Re-score only logs you trust. `-S backend=ollama-local` selects the Hermes
+grader. Inspect separately loads the model and model roles recorded in the log,
+which may require provider packages or credentials. To change those settings,
+see `--model` and `--model-role` in the
+[Inspect score reference](https://inspect.aisi.org.uk/reference/inspect_score.html).
+
+The Hermes grader needs structured JSON from its model. If the grader reports
+`Could not extract valid JSON` while using Ollama, choose another configured
+grader with `-S backend=...`. See the
+[built-in backend matrix](BACKENDS.md#built-in-matrix) for alternatives and
+their prerequisites.
 
 From Python, use the same scorer in a task:
 
@@ -86,11 +105,46 @@ scorer = hermes_rubric_scorer(
 )
 ```
 
-The numeric `Score.value` uses Hermes' 0-10 aggregate scale. The full
+The numeric `Score.value` uses [Rubric’s 0–10 aggregate scale](../src/hermes_rubric/integrations/inspect_ai.py). The full
 assessment—including citations, coverage facts, and receipt—is stored under
 `Score.metadata["hermes_rubric"]`. The adapter does not define a pass
 threshold or retry the evaluated agent. Assessment errors fail scoring by
 default; `fail_on_error=False` records a visible unscored sample instead.
+
+### Check coverage after scoring
+
+Rubric’s evidence coverage describes how much of an answer the grader saw.
+To check which samples received scores, freeze a separate `planned.json` from
+the intended dataset selection and epochs **before evaluation**. Keep each
+ID’s original type. For example, this plan includes a text ID and an integer ID.
+
+```json
+[{"id": "case-a", "epoch": 1}, {"id": 7, "epoch": 1}]
+```
+
+Install [Eval Coverage Check](https://github.com/hermes-labs-ai/eval-coverage-check)
+with its `inspect` extra in a separate environment. Check the
+[supported Inspect versions](https://github.com/hermes-labs-ai/eval-coverage-check#readme)
+before running the evaluation. The checker supports a narrower range of logs
+than Rubric can score. Use the exact scorer key from the output file above.
+
+```bash
+eval-coverage-check inspect graded.eval planned.json hermes_rubric_scorer
+```
+
+| Receipt state | What happened |
+| --- | --- |
+| `scored` | Rubric returned a numeric score without a sample error. |
+| `explicit_unscored` | The scorer explicitly abstained, for example after a grader failure with `fail_on_error=False`. |
+| `no_scorer_result` | The record exists but lacks this scorer’s result. |
+| `missing_record` | No record matched the planned ID and epoch. |
+
+Sample errors are counted separately. Read the mean and standard error from
+Inspect. A low score still counts toward coverage. The checker’s paired
+comparison requires C/I labels and cannot compare Rubric’s numeric aggregates.
+
+For the original `audit.py` reader and its separate report format, see the
+[Inspect AI log coverage guide](https://hermes-labs.ai/research/inspect-ai-score-missing-samples).
 
 ## OpenAI Agents SDK adapter
 
@@ -151,3 +205,10 @@ retry or mutate the agent; assessment errors propagate with their stage.
 The bundled tests drive a real `Runner.run` through the SDK's
 `agents.testing.ScriptedModel`, so the adapter is exercised against genuine
 run items without a model or API key.
+
+## Promptfoo assertion example
+
+The [Promptfoo example](../examples/promptfoo/) scores text outputs against a
+frozen rubric and puts the complete Hermes assessment in the native JSON
+export. Run the synthetic replay to see how a below-threshold result, partial
+coverage, and an assessment error appear in the host.

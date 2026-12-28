@@ -51,6 +51,72 @@ def test_call_routes_to_correct_backend():
     assert result == "response text"
 
 
+@pytest.mark.parametrize("api_key", [None, "test-key"])
+def test_claude_assessment_and_probe_use_same_restricted_command(monkeypatch, api_key):
+    from hermes_rubric import backends
+
+    if api_key:
+        monkeypatch.setenv("ANTHROPIC_API_KEY", api_key)
+    else:
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("HERMES_RUBRIC_CLAUDE_MODEL", "test-model")
+
+    with patch("shutil.which", return_value="/usr/bin/claude"):
+        with patch("subprocess.run", return_value=MagicMock(returncode=0, stdout="pong")) as run:
+            assert backends.detect() == "claude-cli"
+            assert backends.get_backend("claude-cli").availability()
+            assert backends.call("assessment input", backend="claude-cli") == "pong"
+
+    for invocation, message in zip(run.call_args_list, ("ping", "ping", "assessment input"), strict=True):
+        command = invocation.args[0]
+        assert message not in command
+        assert invocation.kwargs["input"] == message
+        assert command[command.index("--tools") + 1] == ""
+        assert command[command.index("--disallowed-tools") + 1] == "*"
+        assert "--strict-mcp-config" in command
+        assert "--no-session-persistence" in command
+        assert ("--bare" in command) is bool(api_key)
+        if message == "ping":
+            assert "--model" not in command
+        else:
+            assert command[command.index("--model") + 1] == "test-model"
+
+
+def test_claude_flag_rejection_keeps_explicit_assessment_on_its_selected_backend():
+    from hermes_rubric import backends
+
+    rejected = MagicMock(returncode=2, stderr="Unsupported option", stdout="")
+    with patch("shutil.which", return_value="/usr/bin/cli"):
+        with patch("subprocess.run", return_value=rejected) as run:
+            with patch("urllib.request.urlopen", return_value=MagicMock(status=200)) as urlopen:
+                assert backends.detect() == "ollama-local"
+                with pytest.raises(RuntimeError, match=r"claude --print failed \(exit 2\)"):
+                    backends.call("assessment input", backend="claude-cli")
+
+    assert run.call_count == 2
+    urlopen.assert_called_once_with("http://localhost:11434/api/tags", timeout=5)
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [("dashscope-qwen", "DASHSCOPE_API_KEY"), ("google-gemini", "GEMINI_API_KEY"), ("openai", "OPENAI_API_KEY")],
+)
+def test_rest_backend_authorization_is_bound_to_original_request(monkeypatch, name, key):
+    from hermes_rubric import backends
+
+    monkeypatch.setenv(key, "test-key")
+    monkeypatch.setattr(backends, "_gemini_last_call_t", [0.0])
+    with patch("urllib.request.urlopen") as urlopen:
+        urlopen.return_value.__enter__.return_value.read.return_value = (
+            b'{"choices":[{"message":{"content":"result"}}]}'
+        )
+        assert backends.call("assessment input", backend=name) == "result"
+
+    request = urlopen.call_args.args[0]
+    assert request.get_header("Authorization") == "Bearer test-key"
+    assert "Authorization" not in request.headers
+
+
 def test_call_ollama_backend():
     """call() routes to ollama when specified."""
     from hermes_rubric import backends
@@ -59,6 +125,72 @@ def test_call_ollama_backend():
         result = backends.call("test prompt", backend="ollama-local")
     mock_ollama.assert_called_once_with("test prompt", 2048)
     assert result == "ollama response"
+
+
+@pytest.mark.parametrize(
+    ("installed", "selected", "thinking"),
+    [
+        (["gemma3:12b", "qwen3.5:9b"], "qwen3.5:9b", {"think": False}),
+        (["qwen3.5:4b"], "qwen3.5:4b", {"think": False}),
+        (["qwen3.5:4b", "gemma3:4b"], "gemma3:4b", {}),
+    ],
+)
+def test_call_ollama_uses_installed_model_options(installed, selected, thinking):
+    import io
+    import json
+    from hermes_rubric import backends
+
+    tags = io.BytesIO(json.dumps({"models": [{"name": name} for name in installed]}).encode())
+    response = io.BytesIO(b'{"response":" result "}')
+    with patch("urllib.request.urlopen", side_effect=[tags, response]) as urlopen:
+        assert backends.call("rubric prompt", backend="ollama-local", max_tokens=64) == "result"
+
+    assert urlopen.call_args_list[0].args[0] == "http://localhost:11434/api/tags"
+    request = urlopen.call_args_list[1].args[0]
+    assert request.full_url == "http://localhost:11434/api/generate"
+    assert json.loads(request.data) == {
+        "model": selected,
+        "prompt": "rubric prompt",
+        "stream": False,
+        "options": {"num_predict": 64},
+        **thinking,
+    }
+
+
+@pytest.mark.parametrize(
+    ("model_override", "model", "sampling"),
+    [
+        (None, "gemini-3.5-flash-lite", {}),
+        ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite", {"temperature": 0}),
+        ("gemini-4-neon", "gemini-4-neon", {}),
+    ],
+)
+def test_call_gemini_posts_model_options(monkeypatch, model_override, model, sampling):
+    import json
+    from hermes_rubric import backends
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("HERMES_RUBRIC_GEMINI_MODEL", raising=False)
+    if model_override is not None:
+        monkeypatch.setenv("HERMES_RUBRIC_GEMINI_MODEL", model_override)
+    monkeypatch.setattr(backends, "_gemini_last_call_t", [0.0])
+
+    with patch("urllib.request.urlopen") as urlopen:
+        urlopen.return_value.__enter__.return_value.read.return_value = (
+            b'{"choices":[{"message":{"content":" result "}}]}'
+        )
+        assert backends.call("rubric prompt", backend="google-gemini", max_tokens=64) == "result"
+
+    req = urlopen.call_args.args[0]
+    assert req.full_url == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert req.get_header("Authorization") == "Bearer test-key"
+    assert json.loads(req.data) == {
+        "model": model,
+        "messages": [{"role": "user", "content": "rubric prompt"}],
+        "max_tokens": 64,
+        **sampling,
+    }
+    assert backends.gemini_model() == model
 
 
 def test_call_openai_basic(monkeypatch):

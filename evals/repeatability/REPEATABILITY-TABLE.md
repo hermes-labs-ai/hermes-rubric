@@ -1,10 +1,10 @@
 # hermes-rubric repeatability table — batch-equivalence experiment
 
-**Source:** `~/Documents/projects/hermes-rubric/experiments/batch-equiv-2026-04-25/runs/{main_a,main_b}/*.json`
-**Generated:** 2026-04-26 (from existing data, no new LLM calls)
-**Question answered:** how stable are aggregate rubric scores across re-runs of the same target?
+**Historical pooled values.** See the [correction](INTERPRETATION.md)
+before interpreting the [source manifest](../../experiments/batch-equiv-2026-04-25/RUNS-MANIFEST.csv).
+The Run column identifies a phase containing multiple backends.
 
-## σ across reps per (target × mode × backend-run)
+## Pooled aggregate dispersion
 
 | Target | Mode | Run | n | Mean | σ | Min | Max | Range |
 |---|---|---|---|---|---|---|---|---|
@@ -37,14 +37,3 @@
 - Median σ across cells: 1.418
 - Max σ: 1.842
 - Min σ: 0.000
-
-## Interpretation
-
-σ ≈ 0 means scores are byte-identical across reps (deterministic in scoring stage).
-σ < 0.5 means scores are stable within ±0.5 score-points.
-σ ≥ 1.0 means scores are unreliable for that target/mode.
-
-**Honest caveat:** these runs all use seed=42, temperature=0 — so σ measures only the
-upstream LLM's own residual non-determinism (kernel scheduling under temp=0 still yields
-byte-divergent outputs at near-tie tokens, ~1-3% by published estimates), not the broader
-rubric-tool variance under realistic deployment.

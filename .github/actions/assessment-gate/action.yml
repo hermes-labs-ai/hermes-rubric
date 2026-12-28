@@ -1,0 +1,32 @@
+name: Hermes Rubric assessment gate
+description: Check saved assessments for evidence coverage and score, then write a JUnit report.
+inputs:
+  cases:
+    description: Assessment inputs, one stable case-id=path per line.
+    required: true
+  minimum-score:
+    description: Minimum score required by the caller's policy.
+    required: true
+  report-path:
+    description: Path to write the JUnit XML report, with an existing parent directory.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check saved assessment evidence
+      shell: bash
+      env:
+        RUBRIC_GATE_CASES: ${{ inputs.cases }}
+        RUBRIC_GATE_MINIMUM: ${{ inputs.minimum-score }}
+        RUBRIC_GATE_REPORT: ${{ inputs.report-path }}
+      run: |
+        cases=()
+        while IFS= read -r specification; do
+          specification="${specification%$'\r'}"
+          if [[ -n "$specification" ]]; then
+            cases+=("$specification")
+          fi
+        done <<< "$RUBRIC_GATE_CASES"
+        python3 "$GITHUB_ACTION_PATH/../../../examples/junit/export_junit.py" \
+          --minimum-score="$RUBRIC_GATE_MINIMUM" \
+          --output="$RUBRIC_GATE_REPORT" -- "${cases[@]}"

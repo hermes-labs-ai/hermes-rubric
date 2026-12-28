@@ -163,6 +163,36 @@ def test_per_dimension_omitted_fields_still_apply_hedge_clamp():
     assert "clamped" in scores[0]["score_rationale"]
 
 
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("found, expected", [(True, 5), (False, 3)])
+def test_in_range_score_preserves_evidence_hedge(batch, found, expected):
+    """An evidence hedge still applies when the model proposes an in-range score."""
+    from hermes_rubric import score as score_mod
+
+    rubric = _make_rubric()
+    rubric["dimensions"] = rubric["dimensions"][:2]
+    thin = _make_evidence("dim_1", confidence="low", hedge=True, found=found)
+    if not found:
+        thin["citations"] = []
+    responses = [_make_score_response("dim_1", 5), _make_score_response("dim_2", 5)]
+    if batch:
+        responses = [json.dumps([json.loads(raw) for raw in reversed(responses)])]
+
+    with patch.object(score_mod.backends, "call", side_effect=responses) as call:
+        scores = score_mod.score_dimensions(
+            rubric, [thin, _make_evidence("dim_2")], backend="stub", batch=batch,
+        )
+
+    assert call.call_count == (1 if batch else 2)
+    assert [s["score"] for s in scores] == [expected, 5]
+    assert [s["hedge_applied"] for s in scores] == [True, False]
+    assert "clamped" not in scores[0]["score_rationale"]
+    aggregate = score_mod.compute_aggregate(rubric, scores)
+    assert aggregate["hedge_dims"] == ["Evidence Grounding"]
+    assert "Evidence Grounding" in aggregate["hedge_note"]
+    assert [d["hedge"] for d in aggregate["dim_summaries"]] == [True, False]
+
+
 def test_aggregate_weighted():
     """Aggregate respects dimension weights."""
     from hermes_rubric import score as score_mod
@@ -191,3 +221,61 @@ def test_hedge_dims_reported_in_aggregate():
     ]
     result = score_mod.compute_aggregate(rubric=rubric, scores=scores)
     assert len(result["hedge_dims"]) > 0
+
+
+@pytest.mark.parametrize("fields", [
+    '"score":true', '"score":false', '"score":"8"', '"score":8.0', '"score":8.75',
+    '"score":1e999', '"score":-1', '"score":11', '"score":NaN', '"score":Infinity',
+    '"score":1,"score":10', r'"score":1,"scor\u0065":10',
+    '"score":9,"hedge_applied":"false"', '"score":9,"score_rationale":null',
+    '"score":9,"evidence_drove_score":{}', '"score":9,"extra":[1e999]',
+    '"score":9,"extra":NaN',
+])
+def test_invalid_score_fields_fail_singly_and_retry_the_entire_batch(fields):
+    from hermes_rubric import score as score_mod
+
+    rubric = _make_rubric()
+    evidence = [_make_evidence("dim_1"), _make_evidence("dim_2", hedge=True)]
+    bad = '{"dim_id":"dim_2",' + fields + '}'
+    with patch.object(score_mod.backends, "call", return_value=bad):
+        with pytest.raises(ValueError):
+            score_mod.score_dimensions(rubric, evidence[1:], backend="stub")
+    batch = '[{"dim_id":"dim_1","score":9},' + bad + ']'
+    replies = [batch, '{"score":0}', '{"score":10}']
+    with patch.object(score_mod.backends, "call", side_effect=replies) as call:
+        scores = score_mod.score_dimensions(rubric, evidence, backend="stub", batch=True)
+    assert call.call_count == 3
+    assert [s["score"] for s in scores] == [0, 7]
+    assert scores[1]["hedge_applied"] is True
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_fenced_score_json_uses_the_same_validation(batch):
+    from hermes_rubric import score as score_mod
+
+    evidence = [_make_evidence("dim_1"), _make_evidence("dim_2")]
+    rows = [dict(dim_id="dim_1", score=0), dict(dim_id="dim_2", score=10)]
+    replies = [rows[::-1]] if batch else rows
+    fenced = ["```json\n" + json.dumps(row) + "\n```" for row in replies]
+    with patch.object(score_mod.backends, "call", side_effect=fenced):
+        valid = score_mod.score_dimensions(_make_rubric(), evidence, backend="stub", batch=batch)
+    assert [s["score"] for s in valid] == [0, 10]
+    bad = '~~~json\n{"score":1,"score":10}\n~~~'
+    with patch.object(score_mod.backends, "call", return_value=bad):
+        with pytest.raises(ValueError):
+            score_mod.score_dimensions(_make_rubric(), evidence, backend="stub", batch=batch)
+
+
+@pytest.mark.parametrize("raw", [
+    'Earlier proposal {"score":3} was withdrawn.',
+    '{"score":3} {"score":9}',
+    '[{"score":3}]',
+    '{"score":3,"hedge_applied":1}',
+    '{"score":3,"extra":-Infinity}',
+])
+def test_ambiguous_or_invalid_replies_never_produce_a_score(raw):
+    from hermes_rubric import score as score_mod
+
+    with patch.object(score_mod.backends, "call", return_value=raw):
+        with pytest.raises(ValueError):
+            score_mod.score_dimensions(_make_rubric(), [_make_evidence("dim_1")], backend="stub")

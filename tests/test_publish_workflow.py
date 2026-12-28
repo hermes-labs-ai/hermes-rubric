@@ -10,6 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_PATH = ROOT / ".github" / "workflows" / "publish.yml"
+BUILD_LOCK = ROOT / ".github" / "release-build-requirements.txt"
 
 
 def _workflow() -> dict[str, object]:
@@ -56,7 +57,47 @@ def test_publish_workflow_keeps_build_and_oidc_publication_separate():
 
 def test_plugin_only_release_skips_python_package_publication():
     jobs = _workflow()["jobs"]
-    assert jobs["build"]["if"] == "startsWith(github.event.release.tag_name, 'v')"
+    assert jobs["build"]["if"] == (
+        "github.event_name == 'pull_request' || startsWith(github.event.release.tag_name, 'v')"
+    )
     assert jobs["publish"]["needs"] == "build"
-    # No always() override may run publishing after a skipped build.
-    assert "if" not in jobs["publish"]
+
+
+def test_pull_requests_can_build_without_publishing():
+    workflow = _workflow()
+    assert workflow[True]["pull_request"] == {
+        "paths": [".github/release-build-requirements.txt", ".github/workflows/publish.yml", "pyproject.toml"]
+    }
+    assert workflow["jobs"]["publish"]["if"] == "github.event_name == 'release'"
+    build_steps = workflow["jobs"]["build"]["steps"]
+    assert _named_step(build_steps, "Verify release tag matches package version")["if"] == (
+        "github.event_name == 'release'"
+    )
+
+
+def test_publish_build_uses_pinned_dependencies_without_isolated_reresolution():
+    build = _workflow()["jobs"]["build"]
+    build_steps = build["steps"]
+    install = _named_step(build_steps, "Install locked build tools")["run"]
+    validate = _named_step(build_steps, "Build and validate package")["run"]
+    assert build["runs-on"] == "ubuntu-24.04"
+    python_setup = _named_step(build_steps, "Set up Python")
+    assert re.fullmatch(r"3\.12\.\d+", python_setup["with"]["python-version"])
+    assert "-m venv" in install
+    assert "--require-hashes --only-binary=:all:" in install
+    assert f"--requirement .github/{BUILD_LOCK.name}" in install
+    assert "-m build --no-isolation" in validate
+    assert "-m pip install" not in validate
+
+    requirements = [
+        line for line in BUILD_LOCK.read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith("#")
+    ]
+    versions = [
+        re.fullmatch(r"([a-z0-9-]+)==[^\s]+ --hash=sha256:[a-f0-9]{64}", line)
+        for line in requirements
+    ]
+    assert all(versions)
+    names = {match[1] for match in versions}
+    assert len(names) == len(requirements)
+    assert {"build", "hatchling", "twine"} <= names

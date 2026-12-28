@@ -1,4 +1,4 @@
-"""Check current CHANGELOG test-count claims against pytest collection."""
+"""Check README navigation and current CHANGELOG test-count claims."""
 
 from __future__ import annotations
 
@@ -10,6 +10,20 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_readme_links_work_outside_the_repository():
+    """PyPI resolves relative Markdown links against the package page."""
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    # Include image links inside badges and their enclosing destinations.
+    links = re.findall(r"\]\(<?([^\s)>]+)", readme)
+    assert links
+    prefix = "https://github.com/hermes-labs-ai/hermes-rubric/blob/main/"
+    for href in links:
+        assert href.startswith(("https://", "mailto:", "#")), href
+        if href.startswith(prefix):
+            filename = href.removeprefix(prefix).split("#", 1)[0]
+            assert (REPO_ROOT / filename).is_file(), href
 
 
 def _pytest_collected_count() -> int:

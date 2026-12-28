@@ -28,7 +28,7 @@ def native_ci(tmp_path):
 case "$*" in
   *pip*|*--dry-run*)
     echo "resolver $*" >> "$CALL_LOG"
-    echo "${RESOLVER_OUTPUT:-resolution clean}"
+    if [[ -n "${RESOLVER_OUTPUT-}" ]]; then echo "$RESOLVER_OUTPUT" >&2; fi
     exit "${RESOLVER_STATUS:-0}" ;;
   *ruff*|check*)
     echo ruff >> "$CALL_LOG"
@@ -40,10 +40,11 @@ case "$*" in
       if printenv "$key" >/dev/null; then echo "provider key present"; exit 91; fi
     done
     exit "${PYTEST_STATUS:-0}" ;;
-  *)
+  *"import agents.testing"*"import inspect_ai"*)
     echo preflight >> "$CALL_LOG"
     if [[ ${SDK_STATUS:-0} != 0 ]]; then echo 'Missing required SDK'; fi
     exit "${SDK_STATUS:-0}" ;;
+  *) echo "unexpected invocation" >&2; exit 92 ;;
 esac
 """)
     stub.chmod(0o755)
@@ -63,26 +64,33 @@ esac
     return invoke
 
 
-@pytest.mark.parametrize("output", ["ERROR: unsatisfiable dependency", "resolver unavailable"])
-def test_resolver_failure_cannot_pass(native_ci, output):
-    result, calls = native_ci(RESOLVER_STATUS="1", RESOLVER_OUTPUT=output)
+@pytest.mark.parametrize(
+    "status, output",
+    [("7", ""), ("1", "ERROR: unsatisfiable dependency"), ("1", "resolver unavailable")],
+)
+def test_resolver_failure_stops_before_sdk_lint_or_suite(native_ci, status, output):
+    result, calls = native_ci(RESOLVER_STATUS=status, RESOLVER_OUTPUT=output)
     assert result.returncode != 0, result.stdout
-    assert output in result.stdout
-    assert len([call for call in calls if call.startswith("resolver")]) == 1
+    assert result.stderr == (f"{output}\n" if output else "")
+    assert len(calls) == 1
+    assert calls[0].startswith("resolver ")
 
 
 def test_success_uses_required_extras_and_one_keyless_suite(native_ci):
     result, calls = native_ci(**dict.fromkeys(PROVIDER_KEYS, "test-placeholder"))
     assert result.returncode == 0, result.stdout + result.stderr
     assert calls[0].startswith("resolver -m pip install --dry-run -e .[dev,inspect,openai-agents]")
+    assert len(calls) == 4
     assert calls.count("preflight") == 1
     assert calls.count("ruff") == 1
     assert calls.count("pytest") == 1
 
 
 def test_success_does_not_parse_error_words(native_ci):
-    result, _ = native_ci(RESOLVER_OUTPUT="ERROR is a package's descriptive text")
+    result, calls = native_ci(RESOLVER_OUTPUT="ERROR is a package's descriptive text")
     assert result.returncode == 0, result.stdout
+    assert sum(call.startswith("resolver ") for call in calls) == 1
+    assert calls.count("pytest") == 1
 
 
 @pytest.mark.parametrize(
@@ -96,4 +104,5 @@ def test_required_checks_cannot_be_skipped(native_ci, overrides, diagnostic):
     assert result.returncode != 0, result.stdout
     assert diagnostic in result.stdout
     if "SDK_STATUS" in overrides:
-        assert "pytest" not in calls
+        assert "Install test dependencies:" in result.stdout
+        assert calls[1:] == ["preflight"]

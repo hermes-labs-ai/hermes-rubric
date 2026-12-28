@@ -31,8 +31,11 @@ run() {
 # Resolve the same test extras that CI installs. Stream diagnostics directly and
 # trust pip's exit status; parsing ERROR text can invert failures under pipefail.
 run "dependency-resolvability dry-run" \
-    python3 -m pip install --dry-run -e '.[dev,inspect,openai-agents]' pytest-mock
+    python3 -m pip install --dry-run -e '.[dev,inspect,openai-agents]' pytest-mock || exit 1
 
+# pyproject.toml requires openai-agents>=0.22 in the openai-agents extra.
+# A dry run leaves stale local installations untouched. Check the installed
+# agents.testing module here and show the install command if it is missing.
 # Missing integration extras must fail before importorskip can hide real SDK tests.
 # This is a separate process so imports cannot interfere with tests that unload SDKs.
 if ! run "required test dependencies" python3 -c '

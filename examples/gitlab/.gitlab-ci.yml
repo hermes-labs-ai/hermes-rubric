@@ -1,0 +1,23 @@
+stages: [assess, gate]
+
+default:
+  image: python:3.12-slim
+
+assess_fixture:
+  stage: assess
+  script:
+    - python -m pip install --no-index --find-links wheelhouse -r requirements.txt
+    - python assess_fixture.py approved.txt out/assessment.json
+  artifacts:
+    access: developer
+    expire_in: 1 week
+    paths:
+      - out/assessment.json
+
+gate_receipt:
+  stage: gate
+  needs:
+    - job: assess_fixture
+      artifacts: true
+  script:
+    - python gate_receipt.py out/assessment.json approved.txt

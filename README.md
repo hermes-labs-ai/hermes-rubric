@@ -2,22 +2,57 @@
 
 <h1>hermes-rubric</h1>
 
-Evidence-first assessment for agent outputs and applications.
+Score agent outputs with citations.
 
 hermes-rubric is developed by [Hermes Labs](https://hermes-labs.ai).
 
-Hermes Labs is an agentic infrastructure company building the reliability layer for autonomous systems.
+Hermes Labs is an independent AI research and agentic infrastructure company building the reliability layer for autonomous systems.
 
 [![PyPI](https://img.shields.io/pypi/v/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
 [![Python](https://img.shields.io/pypi/pyversions/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/LICENSE)
 [![CI](https://github.com/hermes-labs-ai/hermes-rubric/actions/workflows/ci.yml/badge.svg)](https://github.com/hermes-labs-ai/hermes-rubric/actions/workflows/ci.yml)
 
 </div>
 
-**Product page:** [hermes-labs.ai/hermes-rubric](https://hermes-labs.ai/hermes-rubric)
+[Product page](https://hermes-labs.ai/hermes-rubric) · [Sponsor on GitHub](https://github.com/sponsors/hermes-labs-ai?metadata_source=hermes-rubric-readme)
 
-Hermes turns an artifact into cited evidence, dimension scores, honest coverage facts, and caller-controlled feedback. It measures and explains; your application decides what to do next.
+**[Open the 9/10 report](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/examples/partial.md)** to see why it’s on hold.
+[Compare coverage offline](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md#create-a-markdown-report-offline)
+without a model or API key.
+
+> Pickup confirmation recorded.
+
+That’s all the evidence collector saw. The next line of the synthetic note
+mentions a separate review. The scripted score meets the minimum.
+This example also requires full coverage. You set the policy.
+
+[Install](https://github.com/hermes-labs-ai/hermes-rubric#install) · [Inspect AI](https://github.com/hermes-labs-ai/hermes-rubric#score-or-rescore-with-inspect-ai) · [CI with JUnit](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
+
+## Score or rescore with Inspect AI
+
+[Inspect AI’s extensions gallery](https://inspect.aisi.org.uk/extensions/) lists
+Hermes Rubric under Analysis for [scoring](https://github.com/UKGovernmentBEIS/inspect_ai/pull/5265)
+and [rescoring](https://github.com/UKGovernmentBEIS/inspect_ai/pull/7217).
+Add the [native scorer](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md#inspect-ai-scorer) to a task or grade
+saved answers without rerunning the agent.
+
+For a trusted log and a [configured Ollama grader](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md#pick-a-backend-explicitly),
+write the new scores to a fresh file. Inspect can also load provider settings
+and model roles from the log.
+
+```bash
+pip install "hermes-rubric[inspect]"
+inspect score run.eval --output-file graded.eval --action overwrite \
+  --scorer hermes_rubric/hermes_rubric_scorer \
+  -S backend=ollama-local -S intent="Check each claim against the evidence."
+```
+
+Each successful score records citations and how much of the answer Rubric
+inspected in `Score.metadata["hermes_rubric"]`. Did every planned sample
+receive a score? [Eval Coverage Check](https://github.com/hermes-labs-ai/eval-coverage-check)
+can [audit the scored log locally](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md#check-coverage-after-scoring)
+against a roster frozen before the evaluation. It runs independently of Rubric.
 
 ## Install
 
@@ -27,54 +62,136 @@ The base package requires Python 3.10 or newer and PyYAML:
 pip install hermes-rubric
 ```
 
-GitHub Copilot CLI can load the repository's on-demand `hermes-rubric` skill:
+Install the `hermes-rubric` skill for GitHub Copilot CLI from the
+[Hermes Labs marketplace](https://github.com/hermes-labs-ai/plugins):
 
 ```bash
-copilot plugin install hermes-labs-ai/hermes-rubric
+copilot plugin marketplace add hermes-labs-ai/plugins
+copilot plugin install hermes-rubric@hermes-labs-copilot
 copilot skill list
 ```
 
-The root `plugin.json` follows [Copilot CLI's Agent Plugins 1.0 layout](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#file-locations), which discovers `skills/` next to the manifest.
+If you previously installed Rubric directly from this repository, check
+`copilot plugin list --json`. A Rubric row with an empty `marketplace` is
+the direct install. Remove that copy with `copilot plugin uninstall hermes-rubric`
+so Copilot loads the marketplace skill. See the [current skill guidance](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/skills/hermes-rubric/SKILL.md)
+in this repository.
 
 The plugin supplies guidance, not the Python package or a scoring backend.
 Install the CLI package above and configure one of the documented backends
 before asking Copilot to run an assessment. Copilot's own model is not used as
 an implicit Hermes Rubric backend.
 
-For the example below, install the OpenAI extra and set `OPENAI_API_KEY`:
+For completed OpenAI Agents SDK runs, use the optional [OpenAI Agents adapter](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md#openai-agents-sdk-adapter).
 
-```bash
-pip install "hermes-rubric[openai]"
-```
+Automatic selection tries Claude Code first, then local Ollama. Claude Code can
+send evaluation data to its configured provider. Select `ollama-local` explicitly
+to use your local Ollama service. DashScope, Gemini, OpenAI and plugin backends
+require explicit selection. See [Backends](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md) and
+the [security policy](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/SECURITY.md).
 
-Framework adapters are optional extras too: `hermes-rubric[inspect]` bundles an Inspect AI scorer and `hermes-rubric[openai-agents]` grades completed OpenAI Agents SDK runs. See [Adapters](docs/ADAPTERS.md).
+## First Python assessment
 
-You can instead use local Ollama, Claude Code, another built-in backend, or a backend plugin. Automatic selection checks authenticated Claude Code first, then local Ollama; cloud providers are always explicit opt-ins. See [Backends](docs/BACKENDS.md).
+An agent says all tests passed but leaves out the command it ran. Save this
+block as a Python file and run it to see how Rubric reports the gap. It needs
+only the base package, with no API key or model. The replies a model would
+normally give are scripted, so the scores are not a model's judgment.
 
 ```python
+import json
+
 from hermes_rubric import FeedbackPolicy, assess
+from hermes_rubric.backends import register
+
+agent_output = "I fixed the login timeout. All tests passed."
+task_context = "Report the fix, the test result and the exact test command."
+
+# Three checks, each with the quote the scripted backend will return.
+quotes = {
+    "Names the fix": "I fixed the login timeout.",
+    "Reports the test result": "All tests passed.",
+    "Shows the test command": None,
+}
+rubric = {
+    "rubric_intent": task_context,
+    "dimensions": [
+        {"id": check, "name": check, "description": check,
+         "evidence_instructions": "Quote the agent output."}
+        for check in quotes
+    ],
+}
+
+# Scripted replies in call order: evidence for each check, then a 9 for each.
+evidence = [
+    {"dim_id": check, "evidence_found": bool(quote),
+     "confidence": "high" if quote else "low",
+     "citations": [{"evidence_id": "S1:E1", "quote": quote}] if quote else []}
+    for check, quote in quotes.items()
+]
+replies = iter(evidence + [{"score": 9}] * len(quotes))
+
+class Replay:
+    name = "readme-replay"
+    def call(self, prompt, max_tokens):
+        return json.dumps(next(replies))
+    def model_id(self):
+        return "scripted"
+    def availability(self):
+        return True
+
+register(Replay(), replace=True)
 
 result = assess(
     target=agent_output,
     intent="Answer accurately and support material claims with checkable evidence.",
     context=task_context,
     target_type="agent-output",
-    backend="openai-sdk",
+    rubric=rubric,
+    backend="readme-replay",
 )
 
-print(result.aggregate)
-print(result.coverage.status)
+coverage = result.coverage
+print("aggregate:", result.aggregate)
+print(f"coverage: {coverage.status} ({coverage.visible_bytes}/{coverage.total_bytes} bytes)")
 print(result.feedback(FeedbackPolicy(minimum_score=7)).to_prompt())
 ```
 
-The same call can sit inside LangChain, the OpenAI Agents SDK, Semantic Kernel, PydanticAI, a bespoke loop, a notebook, CI, or a plain Python service. Those frameworks are not core dependencies, and Hermes does not run an agent loop for you.
+Expected output:
 
-## Listed in
+```text
+aggregate: 7.0
+coverage: complete (44/44 bytes)
+Revise or re-check the artifact using this Hermes assessment feedback.
+Preserve claims and sections that are already supported.
+Supported strengths to preserve:
+- Names the fix (9/10)
+- Reports the test result (9/10)
+Findings:
+- [evidence_gap] Shows the test command: Accepted evidence is missing for this dimension. Next action: Provide checkable evidence or inspect this dimension manually.
+Treat coverage gaps as requests to inspect more material, not as proof that the artifact is defective.
+```
 
-[Inspect AI's extensions gallery](https://github.com/UKGovernmentBEIS/inspect_ai/blob/main/docs/extensions/extensions.yml)
-lists the [Inspect AI scorer adapter](docs/ADAPTERS.md#inspect-ai-scorer)
-(merged [UKGovernmentBEIS/inspect_ai#5265](https://github.com/UKGovernmentBEIS/inspect_ai/pull/5265),
-2026-09-09) — a listing, not an endorsement.
+The script gives every check a 9. Rubric lowers the test command check to 3
+because it has no accepted quote, which brings the average to 7.0.
+
+`complete` means the whole report was available for inspection, so the command
+was not lost to a size limit. It does not mean the claims are true. Rubric did
+not run any tests. If you see `partial`, read `result.coverage.limitations` and
+inspect the rest before treating evidence as missing.
+
+The replay cannot judge new text. To assess your own output, change
+`agent_output` and `task_context`, remove `rubric=rubric` and set `backend` to
+one you have [configured](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md).
+Rubric then writes the checks from `intent` and `context`. See the
+[local Ollama version](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md#assess-in-memory).
+To use `backend="openai-sdk"`, which sends your text to OpenAI, set
+`OPENAI_API_KEY` and install the extra:
+
+```bash
+pip install "hermes-rubric[openai]"
+```
+
+The same `assess()` call can sit inside LangChain, the OpenAI Agents SDK, Semantic Kernel, PydanticAI, a bespoke loop, a notebook, CI, or a plain Python service. Those frameworks are not core dependencies, and Hermes does not run an agent loop for you.
 
 ## One transaction, three evidence-first stages
 
@@ -101,6 +218,20 @@ print(payload["receipt"])
 ```
 
 The aggregate is a signal, not a verdict.
+
+Use Hermes Rubric 1.3.0 or later to render a saved result for human review.
+Rendering uses the saved assessment and runs without a backend:
+
+```bash
+hermes-rubric render assessment.json --out assessment.md
+# Or read JSON from stdin:
+cat assessment.json | hermes-rubric render -
+```
+
+The Markdown report preserves coverage limitations, scores, hedges, evidence
+citations and the original receipt. Missing legacy coverage is labeled unknown.
+Python callers can use `from hermes_rubric.report import render_markdown` with an
+`AssessmentResult` or its dictionary. JSON remains the machine-readable source.
 
 ## Choose the measuring stick
 
@@ -182,7 +313,7 @@ hermes-rubric \
   --out result.json
 ```
 
-Existing flags, output keys, and stage exit codes remain available. See the full [CLI reference](docs/CLI.md).
+Existing flags, output keys, and stage exit codes remain available. See the full [CLI reference](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/CLI.md).
 
 Async wrappers keep synchronous providers off the event loop:
 
@@ -214,18 +345,33 @@ For evaluation or deployment engineering around a specific application, contact 
 
 ## Documentation
 
-- [Quickstart](docs/quickstart.md)
-- [Python API](docs/API.md)
-- [Architecture and product boundary](docs/ARCHITECTURE.md)
-- [Adapter contract](docs/ADAPTERS.md)
-- [Backends](docs/BACKENDS.md)
-- [CLI](docs/CLI.md)
-- [Benchmarks and evidence limits](docs/BENCHMARKS.md)
-- [v1.2.3 release notes](RELEASE-NOTES-v1.2.3.md)
-- [v1.2.2 release notes](RELEASE-NOTES-v1.2.2.md)
-- [v1.2.1 release notes](RELEASE-NOTES-v1.2.1.md)
-- [v1.1.1 release notes](RELEASE-NOTES-v1.1.1.md)
-- [v1.1.0 release notes](RELEASE-NOTES-v1.1.0.md)
+- [Quickstart](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md)
+- [Python API](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/API.md)
+- [Architecture and product boundary](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ARCHITECTURE.md)
+- [Adapter contract](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md)
+- [Backends](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md)
+- [CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/CLI.md)
+- [Benchmarks and evidence limits](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BENCHMARKS.md)
+- [v1.3.2 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/RELEASE-NOTES-v1.3.2.md)
+- [v1.3.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.1)
+- [v1.3.0 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.0)
+- [v1.2.3 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.2.3/RELEASE-NOTES-v1.2.3.md)
+- [v1.2.2 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.2.2/RELEASE-NOTES-v1.2.2.md)
+- [v1.2.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.2.1/RELEASE-NOTES-v1.2.1.md)
+- [v1.1.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.1.1/RELEASE-NOTES-v1.1.1.md)
+- [v1.1.0 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.1.0/RELEASE-NOTES-v1.1.0.md)
+
+## Integration examples
+
+[Measure MCP behavior](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/mcp-behavior.md) with captured calls, blind tool choices and paired no-tool controls. [Verify a sample study offline](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/mcp-behavior.md#verify-a-sample-study-offline) with just Python.
+
+- [Grade support handoffs in Promptfoo](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/promptfoo/)
+- [Export assessment results as JUnit XML for CI](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
+- [Collect assessment evidence from selected OpenTelemetry spans](https://github.com/hermes-labs-ai/hermes-rubric/tree/bb130a817304ada582088273c96e926a5080468c/examples/opentelemetry/)
+- [Verify assessment receipts between GitLab jobs](https://github.com/hermes-labs-ai/hermes-rubric/tree/9ddf7afa5fb2b706c42ffb21c2558d7e2856a8ed/examples/gitlab/)
+- [Review saved Harbor benchmark trials](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/harbor/)
+- [Keep Hermes assessment evidence in MLflow traces](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/mlflow/)
+- [Replay saved responses with Microsoft Agent Framework](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/agent_framework/) ([run in Colab](https://colab.research.google.com/github/hermes-labs-ai/hermes-rubric/blob/main/examples/agent_framework/agent_framework_replay.ipynb))
 
 ## Contributing
 
@@ -236,8 +382,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The adversarial tests in `tests/test_adversarial.py` are release gates. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The adversarial tests in `tests/test_adversarial.py` are release gates. See [CONTRIBUTING.md](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/CONTRIBUTING.md).
 
 ## License
 
-Copyright 2026 Hermes Labs. Licensed under Apache-2.0. See [LICENSE](LICENSE).
+Copyright 2026 Hermes Labs. Licensed under Apache-2.0. See [LICENSE](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/LICENSE).
