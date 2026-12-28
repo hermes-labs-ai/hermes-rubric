@@ -116,7 +116,7 @@ jobs:
           batch_runs_manifest
 
       - name: Check committed batch-run manifest
-        uses: hermes-labs-ai/csv-quality-gate@2394db2216314b8d79d696e2eada3764ff4f4d41
+        uses: hermes-labs-ai/csv-quality-gate@b5b003ab2edb97da709b9ac29a5b52efd7848fab
         with:
           csv-path: experiments/batch-equiv-2026-04-25/RUNS-MANIFEST.csv
           profile: batch_runs_manifest
