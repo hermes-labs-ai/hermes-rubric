@@ -2,11 +2,11 @@
 
 <h1>hermes-rubric</h1>
 
-Evidence-first assessment for agent outputs and applications.
+Score agent outputs with citations.
 
 hermes-rubric is developed by [Hermes Labs](https://hermes-labs.ai).
 
-Hermes Labs is an agentic infrastructure company building the reliability layer for autonomous systems.
+Hermes Labs is an independent AI research and agentic infrastructure company building the reliability layer for autonomous systems.
 
 [![PyPI](https://img.shields.io/pypi/v/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
 [![Python](https://img.shields.io/pypi/pyversions/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
@@ -15,14 +15,19 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 </div>
 
-**Product page:** [hermes-labs.ai/hermes-rubric](https://hermes-labs.ai/hermes-rubric)
+[Product page](https://hermes-labs.ai/hermes-rubric) · [Sponsor on GitHub](https://github.com/sponsors/hermes-labs-ai?metadata_source=hermes-rubric-readme)
 
-[Support Hermes Rubric on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai?metadata_source=hermes-rubric-readme).
+**[Open the 9/10 report](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/examples/partial.md)** to see why it’s on hold.
+[Compare coverage offline](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md#create-a-markdown-report-offline)
+without a model or API key.
 
-Hermes turns an artifact into cited evidence, dimension scores, honest coverage facts, and caller-controlled feedback. It measures and explains; your application decides what to do next.
+> Pickup confirmation recorded.
 
-Start with the [offline Markdown report walkthrough](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.0/docs/quickstart.md#create-a-markdown-report-offline)
-to render and inspect saved synthetic assessments without a model or credentials.
+That’s all the evidence collector saw. The next line of the synthetic note
+mentions a separate review. The scripted score meets the minimum.
+This example also requires full coverage. You set the policy.
+
+[Install](https://github.com/hermes-labs-ai/hermes-rubric#install) · [Inspect AI](https://github.com/hermes-labs-ai/hermes-rubric#score-or-rescore-with-inspect-ai) · [CI with JUnit](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
 
 ## Score or rescore with Inspect AI
 
@@ -77,12 +82,6 @@ Install the CLI package above and configure one of the documented backends
 before asking Copilot to run an assessment. Copilot's own model is not used as
 an implicit Hermes Rubric backend.
 
-For the example below, install the OpenAI extra and set `OPENAI_API_KEY`:
-
-```bash
-pip install "hermes-rubric[openai]"
-```
-
 For completed OpenAI Agents SDK runs, use the optional [OpenAI Agents adapter](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md#openai-agents-sdk-adapter).
 
 Automatic selection tries Claude Code first, then local Ollama. Claude Code can
@@ -91,23 +90,108 @@ to use your local Ollama service. DashScope, Gemini, OpenAI and plugin backends
 require explicit selection. See [Backends](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md) and
 the [security policy](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/SECURITY.md).
 
+## First Python assessment
+
+An agent says all tests passed but leaves out the command it ran. Save this
+block as a Python file and run it to see how Rubric reports the gap. It needs
+only the base package, with no API key or model. The replies a model would
+normally give are scripted, so the scores are not a model's judgment.
+
 ```python
+import json
+
 from hermes_rubric import FeedbackPolicy, assess
+from hermes_rubric.backends import register
+
+agent_output = "I fixed the login timeout. All tests passed."
+task_context = "Report the fix, the test result and the exact test command."
+
+# Three checks, each with the quote the scripted backend will return.
+quotes = {
+    "Names the fix": "I fixed the login timeout.",
+    "Reports the test result": "All tests passed.",
+    "Shows the test command": None,
+}
+rubric = {
+    "rubric_intent": task_context,
+    "dimensions": [
+        {"id": check, "name": check, "description": check,
+         "evidence_instructions": "Quote the agent output."}
+        for check in quotes
+    ],
+}
+
+# Scripted replies in call order: evidence for each check, then a 9 for each.
+evidence = [
+    {"dim_id": check, "evidence_found": bool(quote),
+     "confidence": "high" if quote else "low",
+     "citations": [{"evidence_id": "S1:E1", "quote": quote}] if quote else []}
+    for check, quote in quotes.items()
+]
+replies = iter(evidence + [{"score": 9}] * len(quotes))
+
+class Replay:
+    name = "readme-replay"
+    def call(self, prompt, max_tokens):
+        return json.dumps(next(replies))
+    def model_id(self):
+        return "scripted"
+    def availability(self):
+        return True
+
+register(Replay(), replace=True)
 
 result = assess(
     target=agent_output,
     intent="Answer accurately and support material claims with checkable evidence.",
     context=task_context,
     target_type="agent-output",
-    backend="openai-sdk",
+    rubric=rubric,
+    backend="readme-replay",
 )
 
-print(result.aggregate)
-print(result.coverage.status)
+coverage = result.coverage
+print("aggregate:", result.aggregate)
+print(f"coverage: {coverage.status} ({coverage.visible_bytes}/{coverage.total_bytes} bytes)")
 print(result.feedback(FeedbackPolicy(minimum_score=7)).to_prompt())
 ```
 
-The same call can sit inside LangChain, the OpenAI Agents SDK, Semantic Kernel, PydanticAI, a bespoke loop, a notebook, CI, or a plain Python service. Those frameworks are not core dependencies, and Hermes does not run an agent loop for you.
+Expected output:
+
+```text
+aggregate: 7.0
+coverage: complete (44/44 bytes)
+Revise or re-check the artifact using this Hermes assessment feedback.
+Preserve claims and sections that are already supported.
+Supported strengths to preserve:
+- Names the fix (9/10)
+- Reports the test result (9/10)
+Findings:
+- [evidence_gap] Shows the test command: Accepted evidence is missing for this dimension. Next action: Provide checkable evidence or inspect this dimension manually.
+Treat coverage gaps as requests to inspect more material, not as proof that the artifact is defective.
+```
+
+The script gives every check a 9. Rubric lowers the test command check to 3
+because it has no accepted quote, which brings the average to 7.0.
+
+`complete` means the whole report was available for inspection, so the command
+was not lost to a size limit. It does not mean the claims are true. Rubric did
+not run any tests. If you see `partial`, read `result.coverage.limitations` and
+inspect the rest before treating evidence as missing.
+
+The replay cannot judge new text. To assess your own output, change
+`agent_output` and `task_context`, remove `rubric=rubric` and set `backend` to
+one you have [configured](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md).
+Rubric then writes the checks from `intent` and `context`. See the
+[local Ollama version](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md#assess-in-memory).
+To use `backend="openai-sdk"`, which sends your text to OpenAI, set
+`OPENAI_API_KEY` and install the extra:
+
+```bash
+pip install "hermes-rubric[openai]"
+```
+
+The same `assess()` call can sit inside LangChain, the OpenAI Agents SDK, Semantic Kernel, PydanticAI, a bespoke loop, a notebook, CI, or a plain Python service. Those frameworks are not core dependencies, and Hermes does not run an agent loop for you.
 
 ## One transaction, three evidence-first stages
 
