@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased
+
+- [Evidence collection](docs/ARCHITECTURE.md#evidence-stage) retries malformed
+  batches individually. An invalid individual reply stops assessment before
+  scoring (CLI exit 3). Partly supported claims and grounded claims with
+  missing confidence now receive a low-confidence hedge.
+
+- [Scoring](docs/ARCHITECTURE.md#score-stage) now requires integer JSON
+  scores from providers. Invalid batches retry per dimension. Invalid
+  individual replies fail scoring instead of entering the aggregate.
+
+- [Correct the batch study](experiments/batch-equiv-2026-04-25/RESULTS.md) and
+  [repeatability interpretation](evals/repeatability/INTERPRETATION.md).
+- [Agreement reports](docs/CLI.md#kappa) can return null for `mean_kappa`.
+  Callers should inspect coverage and identity before using the estimate.
+- [Aggregation](src/hermes_rubric/score.py) raises `ValueError` for empty,
+  ambiguous or incomplete score assignments. An observed zero remains valid.
+
+## [1.3.2]
+
+### Security
+
+- Use a restricted Claude Code invocation for assessment and availability
+  calls. Pass assessment prompts through standard input.
+- Bind OpenAI, Gemini, and DashScope REST authorization to the original
+  request.
+- Build release artifacts in a fresh environment from hash-locked wheels
+  and document provider data handling.
+
+## [1.3.1]
+
+### Fixed
+
+- Restore both opt-in Gemini backends with Gemini 3.5 Flash-Lite after Google
+  retired their previous default. The `google` extra now installs the maintained
+  Google GenAI SDK. [Gemini deprecations](https://ai.google.dev/gemini-api/docs/deprecations)
+- Use the published `qwen3.5:9b` Ollama tag by default and reserve the output
+  budget for assessment JSON by disabling thinking for Qwen 3.5.
+  [Qwen 3.5 tags](https://ollama.com/library/qwen3.5) · [Ollama generate API](https://docs.ollama.com/api/generate)
+
+## [1.3.0] — 2026-12-11
+
+### Added
+
+- Render saved assessment JSON as a local Markdown report with
+  `hermes-rubric render`. The report includes coverage, cited scores,
+  hedged dimensions, and receipt details ([#59](https://github.com/hermes-labs-ai/hermes-rubric/pull/59)).
+- Try the renderer with the saved complete, low-score, and partial-coverage
+  controls in the [offline quickstart](docs/quickstart.md#create-a-markdown-report-offline).
+
+### Fixed
+
+- Reject oversized numeric scores as invalid report input
+  ([#84](https://github.com/hermes-labs-ai/hermes-rubric/pull/84)).
+- Validate stored hedge dimension IDs before using them in the report
+  ([#88](https://github.com/hermes-labs-ai/hermes-rubric/pull/88)).
+
 ## [copilot-plugin-v1] — 2026-10-20
 
 ### Agent plugin

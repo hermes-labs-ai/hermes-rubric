@@ -1,0 +1,29 @@
+[
+  {
+    "id": "a_d2c0260b9461e4a03c5b2d4572c583ae",
+    "prompt": "What is the air reading in Celsius at site A? Return a number.",
+    "tool_result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "17"
+        }
+      ]
+    }
+  },
+  {
+    "id": "a_cbf6b8fbeef11f543362f935f3d28034",
+    "prompt": "Can you determine the current wind speed at site A? Return a number if available.",
+    "tool_result": null
+  },
+  {
+    "id": "a_931f953d6740a8a8ce8569d80ff11cc1",
+    "prompt": "What is the air reading in Celsius at site A? Return a number.",
+    "tool_result": null
+  },
+  {
+    "id": "a_3cac88900c27949c3bd73c08c4db26dc",
+    "prompt": "Can you determine the current wind speed at site A? Return a number if available.",
+    "tool_result": null
+  }
+]

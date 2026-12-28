@@ -17,6 +17,8 @@ import sys
 import time
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -52,6 +54,26 @@ def number(value):
     return float(value)
 
 
+def raw_score(text):
+    def unique_score(pairs):
+        result = {}
+        for key, value in pairs:
+            if key == "score" and key in result:
+                raise ValueError("duplicate raw score")
+            result[key] = value
+        return result
+
+    # Check the original decimal before rounding to the shared float format.
+    data = json.loads(text, parse_float=Decimal, parse_int=Decimal, object_pairs_hook=unique_score)
+    value = data["score"]
+    if not isinstance(value, Decimal) or not value.is_finite() or not 0 <= value <= 10:
+        raise ValueError("raw score must be a finite number in the 0-10 range")
+    score = float(value)
+    if value and not score:
+        raise ValueError("raw score underflow")
+    return score
+
+
 def load_targets():
     targets = []
     for target_id in TARGET_IDS:
@@ -74,7 +96,9 @@ def subscription_status():
         status = json.loads(proc.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         return False, f"native subscription status unavailable: {type(exc).__name__}"
-    if not status.get("loggedIn"):
+    if proc.returncode != 0 or not isinstance(status, dict):
+        return False, "native subscription status failed or returned invalid data"
+    if status.get("loggedIn") is not True:
         return False, "native Claude subscription is not logged in (expired/unavailable)"
     if status.get("authMethod") != "claude.ai" or status.get("apiProvider") != "firstParty":
         return False, "native status does not establish the existing first-party subscription route"
@@ -95,6 +119,7 @@ class NativeClaude:
         self.models: set[str] = set()
         self.deadline = 0.0
         self.last_text = ""
+        self.failed = False
 
     def model_id(self):
         return self.configured_model
@@ -105,9 +130,24 @@ class NativeClaude:
     def begin(self):
         self.models.clear()
         self.last_text = ""
+        self.failed = False
         self.deadline = time.monotonic() + self.timeout
 
+    def require_no_failure(self):
+        if self.failed:
+            raise RuntimeError("previous native call failed during this attempt")
+
     def call(self, prompt: str, max_tokens: int):
+        self.require_no_failure()
+        try:
+            return self._dispatch(prompt, max_tokens)
+        except Exception:
+            # A caller catching this exception must not retry or count a
+            # recovered aggregate as a successful observation.
+            self.failed = True
+            raise
+
+    def _dispatch(self, prompt: str, max_tokens: int):
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("assessment attempt timeout")
@@ -120,12 +160,17 @@ class NativeClaude:
                                   text=True, timeout=remaining)
             record.update(returncode=proc.returncode, stdout=proc.stdout, stderr=proc.stderr)
             envelope = json.loads(proc.stdout)
+            if not isinstance(envelope, dict):
+                raise ValueError("native result is not an envelope")
+            usage = envelope.get("modelUsage")
+            # Keep observed identities even on a failed call. A list or
+            # string is not a model-to-usage mapping.
+            if isinstance(usage, dict):
+                self.models.update(model for model in usage if model.strip())
             if proc.returncode or envelope.get("is_error"):
                 raise RuntimeError("native Claude returned a failed result; inspect call receipt")
-            models = set(envelope.get("modelUsage", {}))
-            if len(models) != 1 or any(not isinstance(model, str) or not model for model in models):
+            if not isinstance(usage, dict) or len(usage) != 1 or not next(iter(usage)).strip():
                 raise ValueError("native envelope does not establish exactly one actual model")
-            self.models.update(models)
             if len(self.models) != 1:
                 raise ValueError("actual model changed within one assessment")
             self.last_text = envelope["result"]
@@ -151,10 +196,13 @@ def attempt(target, arm, rep, backend, output):
         if arm == "hermes-rubric":
             # Both arms receive the exact complete target, not the historical
             # 8KB prefix in one arm and full research report in the other.
-            result = assess(target["text"], intent=target["intent"], context=target["text"],
+            # Non-batch evidence and scoring parse their own JSON. assess
+            # propagates stage failures, so the runner does not repair replies.
+            result = assess(target["text"], intent=target["intent"], context=target["text"], batch=False,
                             target_name=target["path"], target_type=target["target_type"],
                             backend=backend.name, target_window_bytes=len(target["text"].encode()) + 1,
                             context_window_bytes=len(target["text"].encode()) + 1)
+            backend.require_no_failure()
             row["score"] = number(result.aggregate)
             (output / f"{target['id']}-{arm}-{rep}.json").write_text(result.to_json() + "\n")
         else:
@@ -162,7 +210,7 @@ def attempt(target, arm, rep, backend, output):
                       "Return only JSON with score (number) and rationale (string).\n\n"
                       f"<target>\n{target['text']}\n</target>")
             row["raw_text"] = backend.call(prompt, max_tokens=2048)
-            row["score"] = number(json.loads(row["raw_text"])["score"])
+            row["score"] = raw_score(row["raw_text"])
         if len(backend.models) != 1:
             raise ValueError("actual model identity unavailable")
         row.update(status="ok", actual_model=next(iter(backend.models)))
@@ -173,14 +221,42 @@ def attempt(target, arm, rep, backend, output):
     return row
 
 
-def arm_stats(rows):
-    scores = [number(row["score"]) for row in rows if row["status"] == "ok"]
+def arm_stats(rows, scores):
+    sigma = statistics.pstdev(scores) if len(scores) >= 2 else None
+    if sigma is not None and sigma <= math.sqrt(sys.float_info.min) and min(scores) != max(scores):
+        # Python 3.10 rounds subnormal variance before its square root. Shift
+        # binary exponents exactly so even adjacent scores stay distinct.
+        exponent = math.frexp(max(scores))[1]
+        scaled = [math.ldexp(value, -exponent) for value in scores]
+        sigma = math.ldexp(statistics.pstdev(scaled), exponent) or None
     return {"planned": len(rows), "attempted": sum(row["attempted"] for row in rows),
             "successful": len(scores), "excluded": len(rows) - len(scores),
             "mean": statistics.mean(scores) if scores else None,
-            "sigma": statistics.pstdev(scores) if len(scores) >= 2 else None,
+            "sigma": sigma,
             "min": min(scores) if scores else None, "max": max(scores) if scores else None,
             "latency_seconds": sum(row.get("latency_seconds", 0) for row in rows)}
+
+
+def variance_ratio(scores, matching):
+    if not matching:
+        return None, "unmatched inputs or model identity"
+    if any(len(values) < 2 for values in scores.values()):
+        return None, "insufficient observations"
+    # Delay conversion until after division. Even if both variances would
+    # round to zero as floats, their ratio can be representable.
+    raw = statistics.pvariance(map(Fraction, scores["raw-llm"]))
+    if not raw:
+        return None, "zero raw variance"
+    hermes = statistics.pvariance(map(Fraction, scores["hermes-rubric"]))
+    try:
+        ratio = float(hermes / raw)
+    except OverflowError:
+        return None, "variance ratio overflow"
+    if not math.isfinite(ratio):
+        return None, "variance ratio overflow"
+    if not ratio and hermes:
+        return None, "variance ratio underflow"
+    return ratio, None
 
 
 def summarize(rows, targets):
@@ -189,7 +265,9 @@ def summarize(rows, targets):
     for target in targets:
         arms = {arm: [row for row in rows if row["target_id"] == target["id"] and row["arm"] == arm]
                 for arm in ("hermes-rubric", "raw-llm")}
-        stats = {arm: arm_stats(items) for arm, items in arms.items()}
+        scores = {arm: [number(row["score"]) for row in items if row["status"] == "ok"]
+                  for arm, items in arms.items()}
+        stats = {arm: arm_stats(items, scores[arm]) for arm, items in arms.items()}
         identities = [{r.get("actual_model") for r in items if r["status"] == "ok"}
                       for items in arms.values()]
         same_inputs = all(row.get("target_sha256") == target["sha256"]
@@ -197,15 +275,18 @@ def summarize(rows, targets):
                           for row in items if row["status"] == "ok")
         matching = (same_inputs and len(identities[0]) == 1 and identities[0] == identities[1]
                     and all(isinstance(model, str) and model for model in identities[0]))
-        hr, raw = stats["hermes-rubric"], stats["raw-llm"]
-        comparable = matching and hr["sigma"] is not None and raw["sigma"] not in (None, 0)
+        ratio, ratio_reason = variance_ratio(scores, matching)
         result["targets"].append({"id": target["id"], "sha256": target["sha256"],
                                   "arms": stats, "matching_actual_model": matching,
                                   "actual_models": [sorted(m for m in s if m) for s in identities],
-                                  "variance_ratio": (hr["sigma"] / raw["sigma"]) ** 2 if comparable else None})
+                                  "variance_ratio": ratio, "variance_ratio_reason": ratio_reason})
     ratios = [target["variance_ratio"] for target in result["targets"] if target["variance_ratio"] is not None]
+    mean = statistics.mean(ratios) if ratios else None
+    if mean == 0 and any(ratios):
+        result["mean_variance_ratio_reason"] = "mean variance ratio underflow"
+        mean = None
     result.update(comparable_targets=len(ratios), excluded=len(rows) - result["successful"],
-                  mean_per_target_variance_ratio=statistics.mean(ratios) if ratios else None)
+                  mean_per_target_variance_ratio=mean)
     return result
 
 
@@ -221,13 +302,17 @@ def report(summary, reason):
             lines.append(f"| {target['id']} | {arm} | {stats['successful']} / {stats['planned']} | "
                          f"{stats['attempted']} | {stats['excluded']} | {stats['mean']} | {stats['sigma']} | "
                          f"{stats['min']} | {stats['max']} | {stats['latency_seconds']:.3f} |")
+        ratio = target["variance_ratio"]
+        if ratio is None:
+            ratio = f"unavailable ({target['variance_ratio_reason']})"
         lines.extend(["", f"{target['id']} actual models by arm: {target['actual_models']}; "
                       f"matching identity: {target['matching_actual_model']}; "
-                      f"variance ratio (Hermes variance / raw variance): {target['variance_ratio']}", ""])
+                      f"variance ratio (Hermes variance / raw variance): {ratio}", ""])
+    mean = summary.get("mean_variance_ratio_reason", summary["mean_per_target_variance_ratio"])
     lines.extend([f"Total: {summary['successful']} successful / {summary['planned']} planned; "
                   f"{summary['excluded']} excluded.",
                   f"Comparable targets: {summary['comparable_targets']}; descriptive mean per-target "
-                  f"variance ratio: {summary['mean_per_target_variance_ratio']}.",
+                  f"variance ratio: {mean}.",
                   "A missing or zero raw variance yields no ratio. Missing/mismatched actual model identity "
                   "invalidates comparison. Configured aliases alone are not actual-model evidence."])
     return "\n".join(lines) + "\n"

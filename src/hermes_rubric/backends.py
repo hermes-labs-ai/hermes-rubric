@@ -13,12 +13,9 @@ Auto-detection is unchanged: only built-ins participate in `detect()` priority,
 which preserves INTENT.md's invariant that backend selection cannot be
 overridden via env vars or third-party plugins.
 
-Context-compensation: when the claude-cli backend is available and
-ANTHROPIC_API_KEY is set, we invoke it in `--bare` mode to strip hooks, LSP,
-plugin sync, auto-memory, CLAUDE.md discovery, and keychain reads, preventing
-the scoring subprocess from inheriting session context that would bias its
-judgment. If ANTHROPIC_API_KEY is not set, --bare cannot be used; we fall
-back to non-bare --print and surface that in the receipt.
+Claude Code is invoked with tools, user-configured MCP servers and session
+persistence disabled. ANTHROPIC_API_KEY additionally enables bare mode.
+Subscription-authenticated runs remain contextual, as shown in the receipt.
 """
 
 import json
@@ -51,7 +48,7 @@ Backend = BackendName
 _DASHSCOPE_DEFAULT_MODEL = "qwen-plus"
 _DASHSCOPE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
 
-_GEMINI_DEFAULT_MODEL = "gemini-2.0-flash"
+_GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
 _GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 # Free-tier rate-limit throttle: ~15 RPM means >=4s between calls. Add slack.
 _GEMINI_MIN_INTERVAL_S = 4.5
@@ -61,12 +58,9 @@ _OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 
 _OPENAI_SDK_DEFAULT_MODEL = "gpt-4o-mini"
-_GOOGLE_GENAI_DEFAULT_MODEL = "gemini-2.0-flash"
 
-_OLLAMA_DEFAULT_MODEL = "qwen3.5:14b"
-# Prefer non-reasoning models for structured JSON output. qwen3.5 reasoning
-# models emit into `thinking` and often wrap the requested JSON in prose.
-_OLLAMA_FALLBACK_MODELS = ["gemma3:12b", "gemma3:4b", "mistral:7b", "qwen3.5:9b", "qwen3.5:4b"]
+_OLLAMA_DEFAULT_MODEL = "qwen3.5:9b"
+_OLLAMA_FALLBACK_MODELS = ["gemma3:12b", "gemma3:4b", "mistral:7b", "qwen3.5:4b"]
 
 
 # ---------------------------------------------------------------------------
@@ -171,18 +165,8 @@ def detect() -> BackendName:
     INTENT.md invariant that backend selection priority cannot be perturbed
     by env vars or third-party plugins.
     """
-    if shutil.which("claude"):
-        try:
-            r = subprocess.run(
-                ["claude", "--print", "ping"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            if r.returncode == 0:
-                return "claude-cli"
-        except (subprocess.TimeoutExpired, FileNotFoundError):  # noqa: silent
-            pass
+    if _ClaudeCLIBackend().availability():
+        return "claude-cli"
 
     if shutil.which("ollama"):
         try:
@@ -234,19 +218,28 @@ def _claude_cli_uses_bare() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
-def _call_claude_cli(prompt: str, max_tokens: int) -> str:
-    """Invoke `claude --print` with context compensation when possible."""
-    cmd = ["claude", "--print"]
-    model = os.environ.get("HERMES_RUBRIC_CLAUDE_MODEL", "claude-haiku-4-5")
-    cmd += ["--model", model]
+def _claude_cli_command(model: str | None = None) -> list[str]:
+    cmd = [
+        "claude", "--print",
+        "--tools", "",
+        "--disallowed-tools", "*",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--no-session-persistence",
+    ]
+    if model is not None:
+        cmd.extend(("--model", model))
     if _claude_cli_uses_bare():
         cmd.append("--bare")
-    else:
-        cmd.append("--exclude-dynamic-system-prompt-sections")
-    cmd.append(prompt)
+    return cmd
 
+
+def _call_claude_cli(prompt: str, max_tokens: int) -> str:
+    """Invoke Claude Code with assessment content on stdin."""
+    model = os.environ.get("HERMES_RUBRIC_CLAUDE_MODEL", "claude-haiku-4-5")
     r = subprocess.run(
-        cmd,
+        _claude_cli_command(model),
+        input=prompt,
         capture_output=True,
         text=True,
         timeout=300,
@@ -279,12 +272,10 @@ def _call_dashscope(prompt: str, max_tokens: int) -> str:
     req = urllib.request.Request(
         _DASHSCOPE_URL,
         data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
     try:
         with urllib.request.urlopen(req, timeout=300) as resp:
             data = json.loads(resp.read())
@@ -304,7 +295,7 @@ def _call_gemini(prompt: str, max_tokens: int) -> str:
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set")
-    model = os.environ.get("HERMES_RUBRIC_GEMINI_MODEL", _GEMINI_DEFAULT_MODEL)
+    model = gemini_model()
 
     now = time.monotonic()
     elapsed = now - _gemini_last_call_t[0]
@@ -315,18 +306,16 @@ def _call_gemini(prompt: str, max_tokens: int) -> str:
     payload = json.dumps({
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0,
+        **_gemini_sampling_options(model),
         "max_tokens": max_tokens,
     }).encode()
     req = urllib.request.Request(
         _GEMINI_URL,
         data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
     last_err: Exception | None = None
     for attempt, backoff in enumerate([5, 15, 30, 60]):
         try:
@@ -353,6 +342,16 @@ def gemini_model() -> str:
     return os.environ.get("HERMES_RUBRIC_GEMINI_MODEL", _GEMINI_DEFAULT_MODEL)
 
 
+def _gemini_sampling_options(model: str) -> dict[str, int]:
+    # Google deprecated temperature starting with 3.5 Flash-Lite and 3.6 Flash.
+    # Keep the previous setting for explicit pins to older Gemini generations.
+    if model.removeprefix("models/").startswith(
+        ("gemini-2.", "gemini-3.1-", "gemini-3-flash", "gemini-3-pro")
+    ):
+        return {"temperature": 0}
+    return {}
+
+
 def _call_openai(prompt: str, max_tokens: int) -> str:
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
@@ -369,12 +368,10 @@ def _call_openai(prompt: str, max_tokens: int) -> str:
     req = urllib.request.Request(
         _OPENAI_URL,
         data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    req.add_unredirected_header("Authorization", f"Bearer {api_key}")
     last_err: Exception | None = None
     for attempt, backoff in enumerate([5, 15, 30, 60]):
         try:
@@ -403,15 +400,18 @@ def openai_model() -> str:
 
 def _call_ollama(prompt: str, max_tokens: int) -> str:
     model = _ollama_model()
-    payload = json.dumps({
+    payload = {
         "model": model,
         "prompt": prompt,
         "stream": False,
         "options": {"num_predict": max_tokens},
-    }).encode()
+    }
+    if model.startswith("qwen3.5:"):
+        # Keep the output budget available for the assessment JSON.
+        payload["think"] = False
     req = urllib.request.Request(
         "http://localhost:11434/api/generate",
-        data=payload,
+        data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
@@ -426,7 +426,7 @@ def _call_ollama(prompt: str, max_tokens: int) -> str:
 
 # ---------------------------------------------------------------------------
 # SDK-based backends (lazy import — `import hermes_rubric.backends` must NOT
-# transitively import openai or google.generativeai).
+# transitively import openai or google.genai).
 # ---------------------------------------------------------------------------
 
 
@@ -465,47 +465,34 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
 
 
 def google_genai_model() -> str:
-    return os.environ.get("HERMES_RUBRIC_GOOGLE_GENAI_MODEL", _GOOGLE_GENAI_DEFAULT_MODEL)
+    return os.environ.get("HERMES_RUBRIC_GOOGLE_GENAI_MODEL", _GEMINI_DEFAULT_MODEL)
 
 
 def _call_google_genai(prompt: str, max_tokens: int) -> str:
-    """Invoke Google Gemini via the `google-generativeai` SDK.
-
-    Lazy-imported. Distinct from the existing `google-gemini` backend
-    (which uses the OpenAI-compatible HTTP endpoint) — this one exercises
-    the SDK code path so users with `pip install google-generativeai`
-    can plug in directly.
-    """
+    """Invoke the Gemini Developer API via the optional Google GenAI SDK."""
     try:
-        import google.generativeai as genai  # type: ignore[import-not-found]
+        import google.genai as genai
     except ModuleNotFoundError as e:
         raise RuntimeError(
-            "google-generativeai SDK not installed; run "
+            "google-genai SDK not installed; run "
             "`pip install hermes-rubric[google]` or "
-            "`pip install google-generativeai`."
+            "`pip install google-genai`."
         ) from e
 
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set")
-    genai.configure(api_key=api_key)
-    model_name = google_genai_model()
-    model = genai.GenerativeModel(model_name)
-    resp = model.generate_content(
-        prompt,
-        generation_config={
-            "temperature": 0,
-            "max_output_tokens": max_tokens,
-        },
-    )
-    text = getattr(resp, "text", None)
-    if text is None:
-        # Fallback for response shapes without `.text` accessor.
-        candidates = getattr(resp, "candidates", []) or []
-        if candidates:
-            parts = getattr(candidates[0].content, "parts", []) or []
-            text = "".join(getattr(p, "text", "") for p in parts)
-    return (text or "").strip()
+    model = google_genai_model()
+    with genai.Client(api_key=api_key, vertexai=False) as client:
+        response = client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config={
+                "max_output_tokens": max_tokens,
+                **_gemini_sampling_options(model),
+            },
+        )
+    return (response.text or "").strip()
 
 
 # ---------------------------------------------------------------------------
@@ -529,11 +516,14 @@ class _ClaudeCLIBackend:
             return False
         try:
             r = subprocess.run(
-                ["claude", "--print", "ping"],
-                capture_output=True, text=True, timeout=10,
+                _claude_cli_command(),
+                input="ping",
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             return r.returncode == 0
-        except Exception:
+        except (OSError, subprocess.TimeoutExpired):
             return False
 
 
@@ -627,7 +617,7 @@ class _GoogleGenAIBackend:
         if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
             return False
         try:
-            import google.generativeai  # noqa: F401
+            import google.genai  # noqa: F401
             return True
         except ModuleNotFoundError:
             return False

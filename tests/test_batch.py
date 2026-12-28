@@ -220,19 +220,19 @@ def test_batched_evidence_dim_id_keyed_reassembly():
     from hermes_rubric import evidence as ev_mod
 
     rubric = _load_rubric()
-    target_text = "the target body, irrelevant to dim_id keying"
+    target_text = "q1 q2 q3 q4"
     out_of_order = [
         {"dim_id": "fr_d", "evidence_found": True, "confidence": "medium", "hedge": False,
-         "citations": [{"quote": "q4", "location": "src/x.py:1", "source_class": "code"}],
+         "citations": [{"evidence_id": "S1:E1", "quote": "q4", "location": "src/x.py:1", "source_class": "code"}],
          "evidence_summary": "s4"},
         {"dim_id": "fr_a", "evidence_found": True, "confidence": "high", "hedge": False,
-         "citations": [{"quote": "q1", "location": "tests/test_x.py:1", "source_class": "test"}],
+         "citations": [{"evidence_id": "S1:E1", "quote": "q1", "location": "tests/test_x.py:1", "source_class": "test"}],
          "evidence_summary": "s1"},
         {"dim_id": "fr_b", "evidence_found": True, "confidence": "high", "hedge": False,
-         "citations": [{"quote": "q2", "location": "src/x.py:5", "source_class": "code"}],
+         "citations": [{"evidence_id": "S1:E1", "quote": "q2", "location": "src/x.py:5", "source_class": "code"}],
          "evidence_summary": "s2"},
         {"dim_id": "fr_c", "evidence_found": True, "confidence": "high", "hedge": False,
-         "citations": [{"quote": "q3", "location": "src/x.py:9", "source_class": "code"}],
+         "citations": [{"evidence_id": "S1:E1", "quote": "q3", "location": "src/x.py:9", "source_class": "code"}],
          "evidence_summary": "s3"},
     ]
 
@@ -260,3 +260,60 @@ def test_extract_json_array_zero_matches_raises():
 
     with pytest.raises(ev_mod.BatchParseError):
         ev_mod._extract_json_array('[{"dim_id": "unrelated"}]', {"fr_a", "fr_b"})
+
+
+@pytest.mark.parametrize("stage", ["evidence", "score"])
+@pytest.mark.parametrize("defect", ["missing", "duplicate"])
+def test_ambiguous_batch_retries_before_aggregation(stage, defect):
+    """A second vote or a missing row must not decide a dimension's score."""
+    from hermes_rubric import assess
+    from hermes_rubric.evidence import backends
+
+    rubric = _load_rubric()
+    ids = [d["id"] for d in rubric["dimensions"]]
+    evidence = [
+        dict(dim_id=key, evidence_found=True, confidence="high",
+             citations=[{"quote": "assert ready", "evidence_id": "S1:E1"}])
+        for key in ids
+    ]
+    scores = [_score_obj(key, value) for key, value in zip(ids, (1, 9, 9, 9))]
+    replies = []
+    for name, rows in (("evidence", evidence), ("score", scores)):
+        if stage == name:
+            conflict = dict(rows[0], score=10, evidence_found=False, citations=[])
+            replies.append(rows[1:] if defect == "missing" else [*rows, conflict])
+            replies.extend(rows)
+        else:
+            replies.append(rows[::-1])
+
+    with patch.object(backends, "call", side_effect=map(json.dumps, replies)) as call:
+        result = assess("assert ready", rubric=rubric, backend="stub", batch=True)
+    assert call.call_count == len(replies)
+    assert [row["dim_id"] for row in result.dim_summaries] == ids
+    assert [row["score"] for row in result.dim_summaries] == [1, 9, 9, 9]
+    assert result.aggregate == 6  # (1*3 + 9*2 + 9*2 + 9) / 8, frozen_rubric.json
+
+
+def test_single_response_identity_cannot_erase_a_low_score():
+    """Replay the same scores, varying only the first evidence response ID."""
+    from hermes_rubric import assess
+    from hermes_rubric.evidence import backends
+
+    rubric = _load_rubric()
+    ids = [d["id"] for d in rubric["dimensions"]]
+    scores = [_score_obj(key, value) for key, value in zip(ids, (1, 9, 9, 9))]
+    for returned in (*ids, "unknown", None):
+        evidence = [
+            dict(dim_id=key, evidence_found=True, confidence="high",
+                 citations=[{"quote": "assert ready", "evidence_id": "S1:E1"}])
+            for key in ids
+        ]
+        if returned is None:
+            del evidence[0]["dim_id"]
+        else:
+            evidence[0]["dim_id"] = returned
+        with patch.object(backends, "call", side_effect=map(json.dumps, evidence + scores)):
+            result = assess("assert ready", rubric=rubric, backend="stub")
+        for rows in (result.evidence_citations, result.per_dim_scores, result.dim_summaries):
+            assert [row["dim_id"] for row in rows] == ids
+        assert result.aggregate == 6  # Same weights and scores as the batch replay above.

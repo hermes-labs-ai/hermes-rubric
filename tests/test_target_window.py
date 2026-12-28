@@ -78,3 +78,14 @@ def test_context_window_is_utf8_byte_safe(tmp_path, capsys):
     assert out == "é" * 5
     assert len(out.encode("utf-8")) == 10
     assert "20 > 10" in err
+
+
+def test_context_glob_caps_combined_bytes_including_separators(tmp_path, capsys):
+    from hermes_rubric.evidence import read_context
+
+    for index in range(5):
+        (tmp_path / f"{index}.txt").write_text("é" * 8, encoding="utf-8")
+
+    content = read_context(str(tmp_path / "*.txt"), window_bytes=32)
+    assert content == "é" * 8 + "\n\n---\n\n" + "é" * 4
+    assert "108 > 32" in capsys.readouterr().err

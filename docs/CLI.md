@@ -11,6 +11,7 @@ legacy JSON keys are preserved.
 ```
 hermes-rubric --target <path> [options]
 hermes-rubric --version
+hermes-rubric render <result.json|-> [--out <report.md>]
 hermes-rubric kappa --run1 <result_a.json> --run2 <result_b.json>
 ```
 
@@ -43,9 +44,39 @@ inspected. Missing evidence under partial coverage is not proof of absence.
 
 ## Subcommands
 
+### `render`
+
+With Hermes Rubric 1.3.0 or later, render a saved assessment as Markdown:
+
+```bash
+hermes-rubric render result.json --out report.md
+```
+
+Pass `-` to read the assessment JSON from stdin. Omit `--out` to write Markdown
+to stdout. Rendering preserves the stored evidence, coverage, scores, hedges,
+and receipt without calling a backend. See the
+[offline walkthrough](quickstart.md#create-a-markdown-report-offline) to
+render saved synthetic assessments.
+
 ### `kappa`
 
-Computes Cohen's κ between two completed runs.
+Computes Cohen's κ between two completed runs by matching scored dimensions
+by display name. If either run contains multiple scored dimensions with the
+same name, the command reports the ambiguous name and exits with an error.
+Each embedded rubric must match its recorded hash when present. When both
+runs contain rubrics, the comparison ignores only the top-level
+`rubric_source` label, which changes when a generated rubric is reused.
+Otherwise it compares the available full hashes. Conflicting rubrics,
+targets, source layouts or contexts fail the comparison.
+Matching text can come from different files. When only one receipt records
+the layout, `missing_source_layout` suppresses `mean_kappa`. Two older
+files can still be compared by name with `identity.source_layout` set to
+`unknown`. The report gives `observed_agreement` and
+`matched_kappa` for the overlap. Undefined κ is JSON null, including identical
+constant scores. Incomplete overlap, unscored rows or reported partial target
+coverage also suppress `mean_kappa`. Inspect `limitations` before using the
+result. A successful command means the report was generated. It cannot
+establish correctness, independent evidence or equivalent scoring modes.
 
 ```
 hermes-rubric kappa --run1 <result_a.json> --run2 <result_b.json>

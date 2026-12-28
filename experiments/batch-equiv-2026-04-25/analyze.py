@@ -1,145 +1,245 @@
-"""Analysis of runs/. Loads all run JSONs, computes deltas, prints summary.
-
-Mixed-effects model is parked behind an optional `--mixed` flag because
-statsmodels is not a hard dependency of hermes-rubric.
-"""
-
-from __future__ import annotations
+"""Audit the committed batch experiment roster. No equivalence decision is fitted here."""
 
 import argparse
+import csv
+import hashlib
 import json
-import statistics
-from collections import defaultdict
+import re
+import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 
-EXP_ROOT = Path(__file__).parent
-RUNS = EXP_ROOT / "runs"
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "src"))
+from hermes_rubric.agreement import _pairwise_kappa  # noqa: E402
+
+BACKENDS = {"google-gemini": "gemini", "dashscope-qwen": "qwen", "claude-cli": "claude"}
+FIELDS = (
+    "target_id",
+    "mode",
+    "sub_exp",
+    "rep",
+    "aggregate",
+    "fallback_used",
+    "n_backend_calls",
+    "tool_version",
+    "backend_label",
+    "started_at",
+)
 
 
-def load_runs(phase: str | None = None) -> list[dict]:
-    runs = []
-    base = RUNS / phase if phase else RUNS
-    if not base.exists():
-        return runs
-    for f in sorted(base.rglob("*.json")):
-        runs.append(json.loads(f.read_text()))
-    return runs
+def unique(pairs):
+    if len(pairs) != len(dict(pairs)):
+        raise ValueError("duplicate JSON key")
+    return dict(pairs)
 
 
-def aggregate_summary(runs: list[dict]) -> dict:
-    by_mode = defaultdict(list)
-    by_target_mode = defaultdict(list)
-    fallbacks = defaultdict(int)
-    latencies = defaultdict(list)
-    calls = defaultdict(list)
-
-    for r in runs:
-        by_mode[r["mode"]].append(r["aggregate"])
-        by_target_mode[(r["target_id"], r["mode"])].append(r["aggregate"])
-        if r.get("fallback_used"):
-            fallbacks[r["mode"]] += 1
-        latencies[r["mode"]].append(r["latency_seconds"])
-        calls[r["mode"]].append(r["n_backend_calls"])
-
-    out = {}
-    for mode, vals in by_mode.items():
-        out[mode] = {
-            "n": len(vals),
-            "mean_agg": round(statistics.mean(vals), 3),
-            "stdev_agg": round(statistics.stdev(vals), 3) if len(vals) > 1 else 0.0,
-            "mean_latency_s": round(statistics.mean(latencies[mode]), 2),
-            "mean_calls": round(statistics.mean(calls[mode]), 2),
-            "fallback_count": fallbacks[mode],
-            "fallback_rate": round(fallbacks[mode] / len(vals), 3),
-        }
-    return out, by_target_mode
+def read(path):
+    return json.loads(path.read_bytes(), object_pairs_hook=unique)
 
 
-def per_dim_deltas(runs: list[dict]) -> dict:
-    """For each (target, dim_id, rep) find the paired per_dim/batched scores
-    across runs, compute deltas. Returns per-dim distribution stats.
-    """
-    # Group by (target, rep) → mode → {dim_id: score}
-    grouped = defaultdict(lambda: defaultdict(dict))
-    for r in runs:
-        key = (r["target_id"], r["rep"])
-        for s in r["scores"]:
-            grouped[key][r["mode"]][s["dim_id"]] = s["score"]
-
-    deltas_by_dim = defaultdict(list)
-    for (tid, rep), modes in grouped.items():
-        if "per_dim" not in modes or "batched" not in modes:
-            continue
-        for dim_id, s_per in modes["per_dim"].items():
-            if dim_id in modes["batched"]:
-                delta = modes["batched"][dim_id] - s_per
-                deltas_by_dim[dim_id].append(delta)
-
-    summary = {}
-    for dim_id, deltas in deltas_by_dim.items():
-        summary[dim_id] = {
-            "n": len(deltas),
-            "mean_delta": round(statistics.mean(deltas), 3),
-            "stdev_delta": round(statistics.stdev(deltas), 3) if len(deltas) > 1 else 0.0,
-            "max_abs_delta": round(max(abs(d) for d in deltas), 3),
-        }
-    return summary
+def digest(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def main() -> None:
-    p = argparse.ArgumentParser()
-    p.add_argument("--phase", default=None,
-                   help="filter to runs/<phase>/ only (e.g. pilot, main_a)")
-    args = p.parse_args()
+def wrong_evidence_ids(rubric, evidence):
+    if not isinstance(evidence, list) or not all(
+        isinstance(e, dict) and isinstance(e.get("dim_id"), str) for e in evidence
+    ):
+        return True
+    expected = [d["id"] for d in rubric["dimensions"]]
+    return not expected or len(set(expected)) != len(expected) or (
+        Counter(expected) != Counter(e["dim_id"] for e in evidence)
+    )
 
-    runs = load_runs(args.phase)
-    if not runs:
-        print("no runs found")
+
+def fixtures(experiment):
+    mismatches = []
+    for family in sorted(BACKENDS.values()):
+        for target in ("T1", "T2", "T3", "T4", "T5"):
+            folder = experiment / "frozen" / family / target
+            if wrong_evidence_ids(
+                read(folder / "rubric.json"), read(folder / "evidence.json")
+            ):
+                mismatches.append(f"{family}/{target}")
+    return {"equivalence": "not established", "evidence_roster_mismatches": mismatches}
+
+
+def problems(run, fixture):
+    rubric = read(fixture / "rubric.json")
+    if digest(rubric) != run["rubric_hash"]:
+        yield "rubric_mismatch"
+    if run["sub_exp"] == "main_a":
+        evidence = read(fixture / "evidence.json")
+        if digest(evidence) != run["evidence_hash"]:
+            yield "evidence_mismatch"
+    else:
+        # main_b collected evidence independently in each arm.
+        evidence = run.get("evidence")
+    if wrong_evidence_ids(rubric, evidence):
+        yield "wrong_evidence_roster"
+    if not run["model_id"] or not run["prompt_template_hashes"]:
+        yield "missing_identity"
+    if run.get("parse_failures") or run["fallback_used"]:
+        yield "fallback_or_parse_failure"
+    dims = {d["id"]: d for d in rubric["dimensions"]}
+    scores = {s["dim_id"]: s for s in run["scores"]}
+    summaries = {s["dim_id"]: s for s in run["dim_summaries"]}
+    if len(scores) != len(run["scores"]):
+        yield "duplicate_score_ids"
+    if not summaries:
+        yield "empty_aggregate"
+    if len(run["dim_summaries"]) < len(dims):
+        yield "short_aggregate"
+    if not dims or len(dims) != len(rubric["dimensions"]):
+        yield "invalid_rubric"
         return
+    if scores.keys() != dims.keys() or len(scores) != len(run["scores"]):
+        yield "wrong_score_roster"
+        return
+    if summaries.keys() != dims.keys() or len(summaries) != len(run["dim_summaries"]):
+        yield "wrong_summary_roster"
+        return
+    total = weight = 0
+    for key, d in dims.items():
+        s = scores[key]
+        if (
+            s["dim_name"] != d["name"]
+            or type(s["score"]) is not int
+            or not 0 <= s["score"] <= 10
+            or type(s["hedge_applied"]) is not bool
+        ):
+            yield "invalid_score"
+            return
+        if summaries[key] != dict(
+            dim_id=key,
+            name=d["name"],
+            weight=d["weight"],
+            score=s["score"],
+            hedge=s["hedge_applied"],
+        ):
+            yield "summary_mismatch"
+            return
+        total += s["score"] * d["weight"]
+        weight += d["weight"]
+    if round(total / weight, 1) != run["aggregate"]:
+        yield "aggregate_mismatch"
 
-    print(f"=== {len(runs)} runs loaded" + (f" (phase={args.phase})" if args.phase else "") + " ===\n")
 
-    mode_summary, by_target_mode = aggregate_summary(runs)
-    print("--- Per-mode aggregate summary ---")
-    for mode, stats in mode_summary.items():
-        print(f"  {mode:10s}  n={stats['n']:3d}  mean={stats['mean_agg']:.3f}  "
-              f"σ={stats['stdev_agg']:.3f}  latency={stats['mean_latency_s']:.1f}s  "
-              f"calls={stats['mean_calls']:.1f}  fallback={stats['fallback_count']}/{stats['n']}")
+def audit(experiment, archive, phase=None):
+    groups = defaultdict(lambda: defaultdict(list))
+    errors = Counter()
+    seen = set()
+    counts = Counter()
+    with (experiment / "RUNS-MANIFEST.csv").open() as stream:
+        for row in csv.DictReader(stream):
+            part = row["sub_exp"]
+            if part == "pilot" or (phase and part != phase):
+                continue
+            path = (archive / row["path"]).resolve()
+            if (
+                part not in ("main_a", "main_b")
+                or path.parent != archive.resolve() / "runs" / part
+                or path in seen
+            ):
+                raise ValueError("invalid or repeated manifest path")
+            seen.add(path)
+            r = read(path)
+            if any(str(r[k]) != row[k] for k in FIELDS):
+                raise ValueError(f"manifest mismatch at {row['path']}")
+            mode = r["mode"]
+            if (
+                mode not in ("batched", "per_dim")
+                or not re.fullmatch("T[1-5]", r["target_id"])
+                or r["backend_label"].endswith("+batch") != (mode == "batched")
+                or type(r["fallback_used"]) is not bool
+            ):
+                raise ValueError("invalid run metadata")
+            tag = BACKENDS[r["backend"]]
+            issues = list(problems(r, experiment / "frozen" / tag / r["target_id"]))
+            errors.update(issues)
+            counts["runs"] += 1
+            counts["flagged_runs"] += bool(issues)
+            if mode == "batched":
+                counts["batched_runs"] += 1
+                counts["batched_fallbacks"] += r["fallback_used"]
+            # Count repeats before any exclusions. Never select a convenient retry.
+            groups[(tag, part, r["target_id"], r["rep"])][mode].append((r, issues))
+    if not seen:
+        raise ValueError("empty roster")
+    pairs = []
+    for key, modes in sorted(groups.items()):
+        if any(len(rows) != 1 for rows in modes.values()):
+            counts["ambiguous_groups"] += 1
+            continue
+        if len(modes) != 2:
+            counts["unpaired_groups"] += 1
+            continue
+        (x, ex), (y, ey) = modes["per_dim"][0], modes["batched"][0]
+        if ex or ey:
+            counts["flagged_groups"] += 1
+            continue
+        if x["backend_label"] + "+batch" != y["backend_label"] or any(
+            x[k] != y[k]
+            for k in (
+                "model_id",
+                "tool_version",
+                "prompt_template_hashes",
+                "rubric_hash",
+            )
+        ):
+            counts["mismatched_groups"] += 1
+            continue
+        a, b = [sorted(r["scores"], key=lambda s: s["dim_id"]) for r in (x, y)]
+        pair = dict(
+            group=key,
+            dimensions=len(a),
+            aggregate_delta=round(y["aggregate"] - x["aggregate"], 1),
+        )
+        for field in ("score", "hedge_applied"):
+            left, right = ([s[field] for s in scores] for scores in (a, b))
+            pair[field + "_matches"] = sum(u == v for u, v in zip(left, right))
+            pair[field + "_kappa"] = _pairwise_kappa(left, right)
+        pairs.append(pair)
+    return dict(
+        equivalence="not established",
+        scope="Descriptive pairs only. No mixed-effects interval or gate decision.",
+        counts=dict(counts, descriptive_pairs=len(pairs)),
+        run_issues=errors,
+        pairs=pairs,
+    )
 
-    print("\n--- Per-target paired aggregate ---")
-    targets = sorted({tid for tid, _ in by_target_mode})
-    for tid in targets:
-        per = by_target_mode.get((tid, "per_dim"), [])
-        bat = by_target_mode.get((tid, "batched"), [])
-        if per and bat:
-            d = statistics.mean(bat) - statistics.mean(per)
-            print(f"  {tid}  per_dim_mean={statistics.mean(per):.3f}  "
-                  f"batched_mean={statistics.mean(bat):.3f}  delta={d:+.3f}")
 
-    print("\n--- Per-dim deltas (batched - per_dim) ---")
-    deltas = per_dim_deltas(runs)
-    for dim_id, s in sorted(deltas.items()):
-        print(f"  {dim_id:30s}  n={s['n']:3d}  mean_Δ={s['mean_delta']:+.3f}  "
-              f"σ_Δ={s['stdev_delta']:.3f}  max|Δ|={s['max_abs_delta']:.3f}")
-
-    print("\n--- Pre-registered acceptance check ---")
-    overall_per = mode_summary.get("per_dim", {})
-    overall_bat = mode_summary.get("batched", {})
-    if overall_per and overall_bat:
-        agg_delta = overall_bat["mean_agg"] - overall_per["mean_agg"]
-        agg_sigma = max(overall_per["stdev_agg"], overall_bat["stdev_agg"])
-        max_dim_delta = max((s["max_abs_delta"] for s in deltas.values()), default=0.0)
-        print(f"  aggregate Δ:        {agg_delta:+.3f}  (target |Δ|<1.0)  "
-              f"{'✓' if abs(agg_delta) < 1.0 else '✗'}")
-        print(f"  σ̂ (aggregate):      {agg_sigma:.3f}  (pilot abort if >1.5)  "
-              f"{'✓' if agg_sigma < 1.5 else '✗'}")
-        print(f"  max |per-dim Δ|:    {max_dim_delta:.3f}  (target <2.0)  "
-              f"{'✓' if max_dim_delta < 2.0 else '✗'}")
-        print(f"  batched fallback:   {overall_bat['fallback_rate']:.1%}  (target <10%)  "
-              f"{'✓' if overall_bat['fallback_rate'] < 0.10 else '✗'}")
-
-    print()
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--archive", type=Path, default=HERE, help="Directory containing private runs/"
+    )
+    parser.add_argument("--phase", choices=["main_a", "main_b"])
+    parser.add_argument(
+        "--fixtures-only",
+        action="store_true",
+        help="Check committed inputs without private runs",
+    )
+    args = parser.parse_args()
+    try:
+        report = (
+            fixtures(HERE)
+            if args.fixtures_only
+            else audit(HERE, args.archive, args.phase)
+        )
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        ArithmeticError,
+    ) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, allow_nan=False))
+    return 2  # No acceptance decision can be based on this diagnostic.
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

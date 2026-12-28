@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from . import backends
+from .evidence import DEFAULT_TARGET_WINDOW_BYTES, SOURCE_CLASSES, _utf8_prefix
+from .inputs import _validate_window
 from .preambles import wrap_intent_for_rubric
 
 _SYNTH_PROMPT_TEMPLATE = """\
@@ -57,6 +59,7 @@ def synthesize(
     scope_class: str | None = None,
     intent_debias: bool = False,
     target_excerpt: str = "",
+    context_window_bytes: int = DEFAULT_TARGET_WINDOW_BYTES,
 ) -> dict[str, Any]:
     """Produce a rubric dict from intent + context summary + target type.
 
@@ -69,6 +72,8 @@ def synthesize(
     "TARGET EXCERPT (...)" which most non-pedantic models will treat as
     additional context.
     """
+    _validate_window(context_window_bytes, "context_window_bytes")
+    visible_context, _ = _utf8_prefix(context_summary, context_window_bytes)
     composed_intent = wrap_intent_for_rubric(
         intent,
         scope_class=scope_class,
@@ -77,7 +82,7 @@ def synthesize(
     prompt = _SYNTH_PROMPT_TEMPLATE.format(
         intent=composed_intent,
         target_type=target_type,
-        context_summary=context_summary[:4000],
+        context_summary=visible_context,
         target_excerpt=target_excerpt[:_TARGET_EXCERPT_CHARS] if target_excerpt else "(target excerpt not provided — design dimensions from intent + context + target_type alone; do not request additional input)",
         target_excerpt_max=_TARGET_EXCERPT_CHARS,
     )
@@ -87,6 +92,10 @@ def synthesize(
     # ``target_type`` is caller-bound input metadata, not a field the backend
     # may reclassify while synthesizing the rubric.
     rubric["target_type"] = target_type
+    # Only a caller-provided or pinned rubric may impose source restrictions.
+    for dim in rubric.get("dimensions", []):
+        if isinstance(dim, dict):
+            dim.pop("allowed_source_classes", None)
     _validate_rubric(rubric)
     return rubric
 
@@ -118,10 +127,26 @@ def _validate_rubric(rubric: dict) -> None:
     dims = rubric.get("dimensions", [])
     if len(dims) < 3:
         raise ValueError(f"Rubric has only {len(dims)} dimensions — minimum 3 required.")
+    seen_ids = set()
     for i, d in enumerate(dims):
         for field in ("id", "name", "description", "evidence_instructions"):
             if field not in d:
                 raise ValueError(f"Dimension {i} missing field '{field}'")
+        if "allowed_source_classes" in d:
+            allowed = d["allowed_source_classes"]
+            if not isinstance(allowed, list) or not allowed or any(
+                source not in SOURCE_CLASSES for source in allowed
+            ):
+                raise ValueError(
+                    f"Dimension {i} allowed_source_classes must be a nonempty list "
+                    f"drawn from {SOURCE_CLASSES}"
+                )
+        dim_id = d["id"]
+        if not isinstance(dim_id, str) or not dim_id.strip():
+            raise ValueError(f"Dimension {i} must have a non-empty string id")
+        if dim_id in seen_ids:
+            raise ValueError(f"Duplicate dimension id {dim_id!r}")
+        seen_ids.add(dim_id)
 
 
 def load_pinned(path: str | Path) -> dict[str, Any]:
