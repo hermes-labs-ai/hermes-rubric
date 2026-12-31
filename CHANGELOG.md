@@ -34,7 +34,9 @@
 - [Evidence collection](docs/ARCHITECTURE.md#evidence-stage) retries malformed
   batches individually. An invalid individual reply stops assessment before
   scoring (CLI exit 3). Partly supported claims and grounded claims with
-  missing confidence now receive a low-confidence hedge.
+  missing confidence now receive a low-confidence hedge. The
+  [3–7 range](src/hermes_rubric/score.py#L103-L116) can raise a 1 to 3 or lower
+  a 9 to 7. Review results that cross a CI threshold in either direction.
 
 - [Scoring](docs/ARCHITECTURE.md#score-stage) now requires integer JSON
   scores from providers. Invalid batches retry per dimension. Invalid

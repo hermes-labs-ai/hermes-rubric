@@ -5,7 +5,7 @@ also decides from the file name whether a quote comes from documentation. In
 1.3.2 the model's own label usually decided that.
 
 ```bash
-pip install --upgrade hermes-rubric
+python -m pip install --upgrade hermes-rubric==1.3.3
 ```
 
 **Your scores can change with the same model and the same files.** If you use a
@@ -26,6 +26,9 @@ minimum score in CI, [compare first](#compare-before-you-change-a-threshold).
   them, then pass one to [`--backend`](https://github.com/hermes-labs-ai/hermes-rubric/pull/118).
 - **Check a saved MCP study.** The new [`verify` command](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/docs/mcp-behavior.md#verify-a-saved-experiment)
   rebuilds the study from its original files. New runs no longer overwrite old ones.
+- **Compare Inspect runs by case.** Equal totals can hide a missing grade.
+  [Match sample IDs and epochs](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/docs/ADAPTERS.md#did-the-same-cases-get-scored)
+  to see which cases lost or regained a grade.
 
 ## What can change your scores
 
@@ -40,7 +43,14 @@ score was 9 each time.
 | One quote from the file and one that isn't in it | 9 | 7 |
 | A quote from `report.md`, labeled as documentation | 6 | 9 |
 
-Scores can go up as well as down. Rubric limits a check to 6 when it has quotes
+**Low confidence can turn a failure into a pass.** When only some quotes
+survive validation, or the model omits confidence for accepted evidence,
+Rubric now treats the evidence as low confidence. It first
+[limits the score to 3–7](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/src/hermes_rubric/score.py#L103-L116).
+A proposed 9 can fall to 7. A proposed 1 can rise to 3 and meet a minimum of 3.
+Other limits still apply. Review the evidence before accepting a newly passing result.
+
+**Moving a file can change its score.** Rubric limits a check to 6 when it has quotes
 from documentation and none from code, tests or configuration. Version 1.3.3
 applies that limit by [file name](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/docs/ARCHITECTURE.md#evidence-stage),
 so `README.md` gets it and `report.md` doesn't.
@@ -59,20 +69,22 @@ when the score stays the same.
 ## Compare before you change a threshold
 
 1. Keep 1.3.2 in one environment and install 1.3.3 in another.
-2. Pick a fixed set of files that you have already scored.
+2. Pick previously scored files. Keep their names and paths the same.
 3. Score each file in both environments with the same backend and model. Pass
    `--pin-rubric old-result.json` so both use the same checks.
 4. Repeat each run a few times. Scores can move between runs of one version.
-5. Where the scores differ, read the quotes and the notes about limits in
-   `per_dim_scores`. Then decide whether the threshold should change.
+5. Review results that crossed the threshold in either direction. Check
+   accepted quotes in `evidence_citations` and score limits in `per_dim_scores`.
+   Change the threshold only if it better separates examples you would accept
+   from those you would reject.
 
 Don't mix saved 1.3.2 scores and new 1.3.3 scores in one trend. You can still
 render old results with `hermes-rubric render`.
 
 ## What can stop a run that used to work
 
-- Every check in a saved rubric needs its own [ID](https://github.com/hermes-labs-ai/hermes-rubric/pull/105) and a
-  [weight above zero](https://github.com/hermes-labs-ai/hermes-rubric/pull/114).
+- Every check in a saved rubric needs a unique, nonblank [string ID](https://github.com/hermes-labs-ai/hermes-rubric/pull/105) and a
+  [finite weight above zero](https://github.com/hermes-labs-ai/hermes-rubric/pull/114).
 - A custom backend must return whole-number scores in JSON, such as `8`. Rubric
   rejects `8.0` and `"8"`.
 - `mean_kappa` in an [agreement report](https://github.com/hermes-labs-ai/hermes-rubric/pull/114) can be `null`. Check
@@ -80,7 +92,7 @@ render old results with `hermes-rubric render`.
 - If you copied the [JUnit exporter](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/examples/junit/export_junit.py)
   or pinned its GitHub Action, update it first. Older copies reject 1.3.3 results.
 
-A check limited to certain files gets its own scoring call, even in batch mode.
+A check restricted to certain source classes gets its own scoring call, even in batch mode.
 
 ## Limits
 
