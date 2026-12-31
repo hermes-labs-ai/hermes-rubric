@@ -14,11 +14,14 @@ An evidence-first scoring tool. Three stages before any number is produced: rubr
 ## Minimal commands
 
 ```bash
-pip install -e ".[dev]"
+python3 -m pip install -e ".[dev,inspect,openai-agents]" pytest-mock build twine
+bash scripts/local-ci.sh
 PYTHONPATH=src python3 -m pytest tests/ -v
 ruff check src/ tests/
 python -m build
 ```
+
+Before integration, follow the [maintainer review procedure](.hermes/README.md#independent-review).
 
 ## Rules
 

@@ -26,19 +26,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # The dev extra contains pytest and Ruff only. The matrix runs the native
+      # script directly so Python 3.10 does not need the Gate runner.
       - name: Install dependencies
-        run: |
-          pip install -e ".[inspect,openai-agents]"
-          pip install pytest pytest-mock
+        run: python3 -m pip install -e '.[dev,inspect,openai-agents]' pytest-mock
 
-      - name: Run tests
-        run: PYTHONPATH=src python3 -m pytest tests/ -v
-
-      - name: Verify no API key required
-        run: |
-          # Tests must pass without any API keys set
-          unset ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY
-          PYTHONPATH=src python3 -m pytest tests/ -v
+      - name: Run native test contract without provider keys
+        run: bash scripts/local-ci.sh
 
   package:
     runs-on: ubuntu-latest
