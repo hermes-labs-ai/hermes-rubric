@@ -1,5 +1,9 @@
 # Hermes Rubric 1.3.3
 
+These notes describe the [source build](pyproject.toml). Until 1.3.3 appears
+on [PyPI](https://pypi.org/project/hermes-rubric/#history), treat it as
+unreleased and use the [published install instructions](docs/install.md).
+
 If your CI gate uses a score threshold, rerun a fixed sample before comparing
 new assessments with saved results. Keep the same rubric and backend for
 the comparison. Check the accepted citations and confidence warnings when
@@ -22,7 +26,7 @@ a result changes.
   increase the number of calls even in batch mode.
 - If only some citations pass, Rubric keeps the accepted quotes and
   [lowers confidence](https://github.com/hermes-labs-ai/hermes-rubric/pull/120).
-  A high score can drop to the [low-confidence limit of 7](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/src/hermes_rubric/score.py).
+  A high score can drop to the [low-confidence limit of 7](src/hermes_rubric/score.py).
 - Use [positive finite weights](https://github.com/hermes-labs-ai/hermes-rubric/pull/114)
   for every dimension. The JUnit exporter uses the same scaling as the
   assessment when weights are very large or small.
@@ -49,7 +53,7 @@ chosen backend. The previous prompt cut off context after
 [4,000 characters](https://github.com/hermes-labs-ai/hermes-rubric/pull/110)
 even when more text fit. Set `--context-window-bytes` or
 `context_window_bytes` explicitly if you need a smaller limit. The
-[default is 8,000 UTF-8 bytes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/docs/CLI.md).
+[default is 8,000 UTF-8 bytes](docs/CLI.md).
 The target evidence window is separate.
 
 The [context loader](https://github.com/hermes-labs-ai/hermes-rubric/pull/100)
@@ -58,7 +62,7 @@ limitations omit their paths.
 
 ## Examples and credits
 
-The [JUnit exporter](https://github.com/hermes-labs-ai/hermes-rubric/tree/v1.3.3/examples/junit)
+The [JUnit exporter](examples/junit)
 accepts receipts from this release. The [MCP examples](https://github.com/hermes-labs-ai/hermes-rubric/pull/106)
 show how to validate outputs across catalog pages.
 
