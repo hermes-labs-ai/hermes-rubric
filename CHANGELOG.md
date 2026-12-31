@@ -1,12 +1,20 @@
 # Changelog
 
-## [1.3.3] (unreleased)
+## [1.3.3] - 2026-12-31
 
 ### Added
 
 - Select a registered backend by name from the
   [CLI](https://github.com/hermes-labs-ai/hermes-rubric/pull/118).
   Automatic selection still checks Claude Code and local Ollama.
+- Verify a saved [MCP study](docs/mcp-behavior.md#verify-a-saved-experiment)
+  against its original files. New runs no longer overwrite existing files.
+
+### Changed
+
+- Decide the source class of a quote from the file name. Headings and the
+  model's own label no longer count. This can raise or lower a score, because
+  documentation alone is limited to 6.
 
 ### Fixed
 
@@ -26,7 +34,11 @@
 - [Evidence collection](docs/ARCHITECTURE.md#evidence-stage) retries malformed
   batches individually. An invalid individual reply stops assessment before
   scoring (CLI exit 3). Partly supported claims and grounded claims with
-  missing confidence now receive a low-confidence hedge.
+  missing confidence now receive a low-confidence hedge. The
+  [3–7 range](src/hermes_rubric/score.py#L103-L116) can raise a 1 to 3 or lower
+  a 9 to 7. If a model claims evidence without an accepted quote, the check
+  gets 3 even if the proposed
+  score was 0, 1 or 2. Review results that cross a CI threshold in either direction.
 
 - [Scoring](docs/ARCHITECTURE.md#score-stage) now requires integer JSON
   scores from providers. Invalid batches retry per dimension. Invalid
@@ -39,8 +51,8 @@
 - [Aggregation](src/hermes_rubric/score.py) raises `ValueError` for empty,
   ambiguous or incomplete score assignments. An observed zero remains valid.
 
-See the [upgrade notes and credits](RELEASE-NOTES-v1.3.3.md) for examples,
-source changes, and guidance on comparing results.
+See the [release notes](RELEASE-NOTES-v1.3.3.md) for what can change a score
+and how to compare results before changing a threshold.
 
 ## [1.3.2]
 

@@ -8,26 +8,26 @@
 
 ## Install from PyPI
 
-These commands use the [published 1.3.2 wheel](https://pypi.org/project/hermes-rubric/1.3.2/#files).
+These commands use the [published 1.3.3 wheel](https://pypi.org/project/hermes-rubric/1.3.3/#files).
 
 ```bash
-pip install hermes-rubric==1.3.2
+pip install hermes-rubric==1.3.3
 ```
 
 ## Verify the install
 
 ```bash
 hermes-rubric --version
-# hermes-rubric 1.3.2
+# hermes-rubric 1.3.3
 ```
 
 Verify the origin of the exact release file before installing it. For example,
-to check the 1.3.2 wheel:
+to check the 1.3.3 wheel:
 
 ```bash
 uvx --from pypi-attestations==0.0.32 pypi-attestations verify pypi \
   --repository https://github.com/hermes-labs-ai/hermes-rubric \
-  pypi:hermes_rubric-1.3.2-py3-none-any.whl
+  pypi:hermes_rubric-1.3.3-py3-none-any.whl
 ```
 
 The verifier checks the exact file against its PyPI Trusted Publisher
@@ -36,7 +36,7 @@ base dependency. Resolve and audit the dependencies in your own environment,
 including any extras you install.
 [PyPI files](https://pypi.org/project/hermes-rubric/#files) ·
 [PyPI attestation verification](https://docs.pypi.org/attestations/consuming-attestations/) ·
-[Declared dependency SBOM for 1.3.2](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/sbom.cdx.json)
+[Declared dependency SBOM for 1.3.3](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/sbom.cdx.json)
 
 ## Backends
 
@@ -84,6 +84,9 @@ pytest
 ```bash
 pip install --upgrade hermes-rubric
 ```
+
+Version 1.3.3 can score the same files differently from 1.3.2. If you use a
+minimum score in CI, [compare first](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/RELEASE-NOTES-v1.3.3.md#compare-before-you-change-a-threshold).
 
 ## What gets installed
 
