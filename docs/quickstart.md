@@ -48,15 +48,20 @@ below to score a new target with a model backend.
 
 ## Install
 
+Use the [published 1.3.2 package](https://pypi.org/project/hermes-rubric/1.3.2/)
+to reproduce the offline example above.
+
 ```bash
 pip install hermes-rubric==1.3.2
 hermes-rubric --version
 ```
 
-The pin is the release this page was verified against; drop it to take the
-latest. `--version` prints `hermes-rubric 1.3.2` — the string is built from
-`__version__` in `src/hermes_rubric/__init__.py` — and proves the install. It
-does not exercise an assessment. The scoring recipe below uses a backend call.
+Expect `hermes-rubric 1.3.2`. To match the version in
+[`src/hermes_rubric/__init__.py`](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/src/hermes_rubric/__init__.py),
+first check that [PyPI](https://pypi.org/project/hermes-rubric/#history)
+lists 1.3.3. Once available, use `pip install hermes-rubric==1.3.3` and
+verify that `--version` prints `hermes-rubric 1.3.3`. The version check
+runs locally. The scoring recipe below uses a backend call.
 
 ## Pick a backend explicitly
 
