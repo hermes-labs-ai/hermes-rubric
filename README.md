@@ -2,7 +2,7 @@
 
 **See what evidence your LLM judge found for each score.**
 
-Hermes Rubric scores an answer or a file against a list of checks. For each check, the judge first looks for a quote in the text, and Rubric drops any quote that isn't there. If the judge finds no evidence for a check, that check can't score above 3 out of 10.
+Hermes Rubric scores an answer or a file against a list of checks. For each check, the judge first looks for a quote in the text, and Rubric drops any quote that isn't there. If no quote is left for a check, that check can't score above 3 out of 10.
 
 ## One report, scored
 
@@ -40,7 +40,7 @@ hermes-rubric render result.json --out result.md
 
 `report.md` is the text to score. `task.md` says what was asked for. To see how it works without a model, [run the scripted example](#first-python-assessment).
 
-**Scores can change between runs.** We scored this report twice and got 5.5, then 4.7. The model wrote different checks each time. In the second run only, it labeled "Sessions now last 30 minutes instead of 5." as documentation, and Rubric limits a check to 6 when all its quotes are documentation. `--pin-rubric result.json` reuses the earlier checks, but the scores can still move.
+**Scores can change between runs.** We scored this report twice and got 5.5, then 4.7. The model wrote different checks each time. In the second run only, it also labeled "Sessions now last 30 minutes instead of 5." as documentation, which 1.3.2 limits to 6. Version 1.3.3 goes by the file name instead, so [the same replies would score higher](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/cited-report/README.md#what-133-changes). `--pin-rubric result.json` reuses the earlier checks, but the scores can still move.
 
 [![PyPI](https://img.shields.io/pypi/v/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
 [![Python](https://img.shields.io/pypi/pyversions/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
@@ -358,8 +358,8 @@ Use it when:
 
 Use a deterministic validator instead when the rule can be expressed exactly. Do not use Hermes as proof of factual truth, as a compliance certification, or as an automatic release decision. If the artifact is longer than the inspected window, review coverage before acting on missing evidence.
 
-For directly comparable re-grades, pass `--pin-rubric prior-result.json` to
-reuse the prior result's rubric without changing its hash.
+To grade again with the same checks, pass `--pin-rubric prior-result.json`.
+Compare scores only when the Rubric version, backend and model are the same.
 
 ## Evaluation and deployment engineering
 
@@ -374,7 +374,7 @@ For evaluation or deployment engineering around a specific application, contact 
 - [Backends](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BACKENDS.md)
 - [CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/CLI.md)
 - [Benchmarks and evidence limits](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/BENCHMARKS.md)
-- [1.3.3 source changes and upgrade notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/RELEASE-NOTES-v1.3.3.md)
+- [v1.3.3 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/RELEASE-NOTES-v1.3.3.md)
 - [v1.3.2 release notes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/RELEASE-NOTES-v1.3.2.md)
 - [v1.3.1 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.1)
 - [v1.3.0 release notes](https://github.com/hermes-labs-ai/hermes-rubric/releases/tag/v1.3.0)

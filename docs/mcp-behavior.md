@@ -84,8 +84,8 @@ For evidence collection, retain the catalog across pages until `nextCursor` is a
 
 Use [the example suite](../examples/mcp/suite.json) as a template. Write prompts without tool names, server names or solution clues. Include nearest-neighbor distractors as well as requests no tool can satisfy. Use a null task for the latter. Choose the answer type and exact acceptable arguments in advance. Prefer tasks with an objective outcome.
 
-Use a fresh private directory for each run. Install this checkout to get
-the output checks below. The [1.3.2 CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/mcp_blind.py)
+Use a fresh private directory for each run. Install Hermes Rubric 1.3.3 or later
+to get the output checks below. The [1.3.2 CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/mcp_blind.py)
 can overwrite prior results. Run each step separately from the checkout
 root in the same shell. Stop if a command fails.
 
@@ -129,7 +129,7 @@ answer and grades again, the new receipt can match the edited key even
 though the original suite says something else. Before comparing results,
 rebuild the study from your retained traces, suite, seed and responses.
 
-Use an environment with this checkout installed. The
+Use an environment with Hermes Rubric 1.3.3 or later. The
 [1.3.2 CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/mcp_blind.py)
 does not include `verify`. From the checkout root, set `run_dir` to the
 experiment directory printed above if you are in a new shell.

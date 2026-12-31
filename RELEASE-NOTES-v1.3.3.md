@@ -1,78 +1,93 @@
 # Hermes Rubric 1.3.3
 
-These notes describe the [source build](pyproject.toml). Until 1.3.3 appears
-on [PyPI](https://pypi.org/project/hermes-rubric/#history), treat it as
-unreleased and use the [published install instructions](docs/install.md).
+A check can no longer score above 3 when the model gives no quote for it. Rubric
+also decides from the file name whether a quote comes from documentation. In
+1.3.2 the model's own label usually decided that.
 
-If your CI gate uses a score threshold, rerun a fixed sample before comparing
-new assessments with saved results. Keep the same rubric and backend for
-the comparison. Check the accepted citations and confidence warnings when
-a result changes.
+```bash
+pip install --upgrade hermes-rubric
+```
 
-## What changes for existing assessments
+**Your scores can change with the same model and the same files.** If you use a
+minimum score in CI, [compare first](#compare-before-you-change-a-threshold).
 
-- A positive evidence claim with an empty, missing, or null citation list
-  now follows the same rule as a rejected quote. The score is capped at
-  [3 out of 10](https://github.com/hermes-labs-ai/hermes-rubric/pull/107).
-- [Low-confidence warnings](https://github.com/hermes-labs-ai/hermes-rubric/pull/109)
-  now reach the summary even when the proposed score is already within
-  the permitted range. A new warning can accompany an unchanged score.
-- [Rubric validation](https://github.com/hermes-labs-ai/hermes-rubric/pull/105)
-  rejects duplicate, blank, and non-string dimension IDs before evidence
-  collection. Check saved rubrics for a unique ID on every dimension.
-- [Citations](https://github.com/hermes-labs-ai/hermes-rubric/pull/112)
-  must match the quoted file. If you restrict a dimension to certain source
-  classes, each restricted dimension gets its own scoring call. This can
-  increase the number of calls even in batch mode.
-- If only some citations pass, Rubric keeps the accepted quotes and
-  [lowers confidence](https://github.com/hermes-labs-ai/hermes-rubric/pull/120).
-  A high score can drop to the [low-confidence limit of 7](src/hermes_rubric/score.py).
-- Check saved rubrics for zero weights before running an assessment.
-  [1.3.2](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/score.py)
-  allowed them. Each dimension now needs a
-  [positive finite weight](https://github.com/hermes-labs-ai/hermes-rubric/pull/114).
-  The JUnit exporter uses the same scaling as the assessment when weights
-  are very large or small.
+## What you get
 
-## Check provider replies and agreement reports
+- **No quote, no high score.** If the model says it found evidence but gives no
+  quote, the check can't score above [3 out of 10](https://github.com/hermes-labs-ai/hermes-rubric/pull/107).
+- **Quotes stay with their file.** In a folder, a quote has to be in the
+  [file it cites](https://github.com/hermes-labs-ai/hermes-rubric/pull/112). You can also limit a check to certain kinds
+  of files, such as tests.
+- **Bad replies stop the run.** A malformed [score](https://github.com/hermes-labs-ai/hermes-rubric/pull/119) or
+  [evidence reply](https://github.com/hermes-labs-ai/hermes-rubric/pull/120) now ends the assessment with an error
+  and never turns into a score. In batch mode, Rubric first asks again, one check
+  at a time.
+- **Choose an installed backend by name.** Run `hermes-rubric backends` to list
+  them, then pass one to [`--backend`](https://github.com/hermes-labs-ai/hermes-rubric/pull/118).
+- **Check a saved MCP study.** The new [`verify` command](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/docs/mcp-behavior.md#verify-a-saved-experiment)
+  rebuilds the study from its original files. New runs no longer overwrite old ones.
 
-If you use a [registered backend](https://github.com/hermes-labs-ai/hermes-rubric/pull/118),
-you can now select it by name from the CLI. Check your adapter against the
-[evidence](https://github.com/hermes-labs-ai/hermes-rubric/pull/120) and
-[score](https://github.com/hermes-labs-ai/hermes-rubric/pull/119) contracts.
-Return scores as JSON integers. For example, use `8` in place of `8.0` or
-`"8"`. Rubric retries malformed batches one dimension at a time. An invalid
-individual reply stops the assessment.
+## What can change your scores
 
-[Agreement reports](https://github.com/hermes-labs-ai/hermes-rubric/pull/114)
-can return `null` for `mean_kappa`. Check which dimensions were comparable
-before applying a threshold. The corrected batch study withdraws its
-earlier equivalence claim.
+We gave 1.3.2 and 1.3.3 the same scripted replies, with no model. The model's
+score was 9 each time.
 
-## Check the context you send to the model
+| What the model returned | 1.3.2 | 1.3.3 |
+| --- | --- | --- |
+| A quote from `README.md`, not labeled as documentation | 9 | 6 |
+| A quote from a file in `docs/`, not labeled as documentation | 9 | 6 |
+| Evidence claimed, but no quote | 9 | 3 |
+| One quote from the file and one that isn't in it | 9 | 7 |
+| A quote from `report.md`, labeled as documentation | 6 | 9 |
 
-When Rubric generates dimensions, more of a long context can reach your
-chosen backend. The previous prompt cut off context after
-[4,000 characters](https://github.com/hermes-labs-ai/hermes-rubric/pull/110)
-even when more text fit. Set `--context-window-bytes` or
-`context_window_bytes` explicitly if you need a smaller limit. The
-[default is 8,000 UTF-8 bytes](docs/CLI.md).
-The target evidence window is separate.
+Scores can go up as well as down. Rubric limits a check to 6 when it has quotes
+from documentation and none from code, tests or configuration. Version 1.3.3
+applies that limit by [file name](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/docs/ARCHITECTURE.md#evidence-stage),
+so `README.md` gets it and `report.md` doesn't.
 
-The [context loader](https://github.com/hermes-labs-ai/hermes-rubric/pull/100)
-also records how many matching files could not be read. Its coverage
-limitations omit their paths.
+Two more things can move a score:
 
-## Examples and credits
+- The instructions sent to the model changed, so it may reply differently.
+- When Rubric writes the checks, it now reads up to [8,000 bytes](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/docs/CLI.md)
+  of your context. It used to stop at [4,000 characters](https://github.com/hermes-labs-ai/hermes-rubric/pull/110).
+  This also sends more of your context to the backend. Use
+  `--context-window-bytes` to set a smaller limit.
 
-Before switching assessment producers, update your copy of the
-[JUnit exporter](examples/junit/export_junit.py) or pin the
-[GitHub Action](examples/junit#use-the-github-action) to a reviewed
-commit that accepts 1.3.3 receipts.
+You may also see more [low-confidence warnings](https://github.com/hermes-labs-ai/hermes-rubric/pull/109), even
+when the score stays the same.
 
-The [MCP examples](https://github.com/hermes-labs-ai/hermes-rubric/pull/106)
-show how to validate outputs across catalog pages.
+## Compare before you change a threshold
 
-Thanks to [CodeByPeace](https://github.com/CodeByPeace) for the context
-loader fix and [ChinesePrince07](https://github.com/ChinesePrince07) for
-the dimension ID checks.
+1. Keep 1.3.2 in one environment and install 1.3.3 in another.
+2. Pick a fixed set of files that you have already scored.
+3. Score each file in both environments with the same backend and model. Pass
+   `--pin-rubric old-result.json` so both use the same checks.
+4. Repeat each run a few times. Scores can move between runs of one version.
+5. Where the scores differ, read the quotes and the notes about limits in
+   `per_dim_scores`. Then decide whether the threshold should change.
+
+Don't mix saved 1.3.2 scores and new 1.3.3 scores in one trend. You can still
+render old results with `hermes-rubric render`.
+
+## What can stop a run that used to work
+
+- Every check in a saved rubric needs its own [ID](https://github.com/hermes-labs-ai/hermes-rubric/pull/105) and a
+  [weight above zero](https://github.com/hermes-labs-ai/hermes-rubric/pull/114).
+- A custom backend must return whole-number scores in JSON, such as `8`. Rubric
+  rejects `8.0` and `"8"`.
+- `mean_kappa` in an [agreement report](https://github.com/hermes-labs-ai/hermes-rubric/pull/114) can be `null`. Check
+  for that before you compare it with a threshold.
+- If you copied the [JUnit exporter](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.3/examples/junit/export_junit.py)
+  or pinned its GitHub Action, update it first. Older copies reject 1.3.3 results.
+
+A check limited to certain files gets its own scoring call, even in batch mode.
+
+## Limits
+
+These changes make scores easier to trace. They don't make a score correct or
+repeatable. We also [withdrew an earlier claim](https://github.com/hermes-labs-ai/hermes-rubric/pull/114) that
+scoring checks in a batch gives the same results as scoring them one at a time.
+
+Thanks to [CodeByPeace](https://github.com/CodeByPeace), who made Rubric report
+[context files it couldn't read](https://github.com/hermes-labs-ai/hermes-rubric/pull/100), and
+[ChinesePrince07](https://github.com/ChinesePrince07) for the check ID validation.

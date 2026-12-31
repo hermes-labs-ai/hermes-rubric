@@ -1,12 +1,20 @@
 # Changelog
 
-## [1.3.3] (unreleased)
+## [1.3.3] - 2026-12-31
 
 ### Added
 
 - Select a registered backend by name from the
   [CLI](https://github.com/hermes-labs-ai/hermes-rubric/pull/118).
   Automatic selection still checks Claude Code and local Ollama.
+- Verify a saved [MCP study](docs/mcp-behavior.md#verify-a-saved-experiment)
+  against its original files. New runs no longer overwrite existing files.
+
+### Changed
+
+- Decide the source class of a quote from the file name. Headings and the
+  model's own label no longer count. This can raise or lower a score, because
+  documentation alone is limited to 6.
 
 ### Fixed
 
@@ -39,8 +47,8 @@
 - [Aggregation](src/hermes_rubric/score.py) raises `ValueError` for empty,
   ambiguous or incomplete score assignments. An observed zero remains valid.
 
-See the [upgrade notes and credits](RELEASE-NOTES-v1.3.3.md) for examples,
-source changes, and guidance on comparing results.
+See the [release notes](RELEASE-NOTES-v1.3.3.md) for what can change a score
+and how to compare results before changing a threshold.
 
 ## [1.3.2]
 
