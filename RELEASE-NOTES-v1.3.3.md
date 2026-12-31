@@ -27,9 +27,12 @@ a result changes.
 - If only some citations pass, Rubric keeps the accepted quotes and
   [lowers confidence](https://github.com/hermes-labs-ai/hermes-rubric/pull/120).
   A high score can drop to the [low-confidence limit of 7](src/hermes_rubric/score.py).
-- Use [positive finite weights](https://github.com/hermes-labs-ai/hermes-rubric/pull/114)
-  for every dimension. The JUnit exporter uses the same scaling as the
-  assessment when weights are very large or small.
+- Check saved rubrics for zero weights before running an assessment.
+  [1.3.2](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/score.py)
+  allowed them. Each dimension now needs a
+  [positive finite weight](https://github.com/hermes-labs-ai/hermes-rubric/pull/114).
+  The JUnit exporter uses the same scaling as the assessment when weights
+  are very large or small.
 
 ## Check provider replies and agreement reports
 
@@ -62,8 +65,12 @@ limitations omit their paths.
 
 ## Examples and credits
 
-The [JUnit exporter](examples/junit)
-accepts receipts from this release. The [MCP examples](https://github.com/hermes-labs-ai/hermes-rubric/pull/106)
+Before switching assessment producers, update your copy of the
+[JUnit exporter](examples/junit/export_junit.py) or pin the
+[GitHub Action](examples/junit#use-the-github-action) to a reviewed
+commit that accepts 1.3.3 receipts.
+
+The [MCP examples](https://github.com/hermes-labs-ai/hermes-rubric/pull/106)
 show how to validate outputs across catalog pages.
 
 Thanks to [CodeByPeace](https://github.com/CodeByPeace) for the context

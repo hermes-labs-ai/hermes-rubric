@@ -36,7 +36,7 @@ base dependency. Resolve and audit the dependencies in your own environment,
 including any extras you install.
 [PyPI files](https://pypi.org/project/hermes-rubric/#files) ·
 [PyPI attestation verification](https://docs.pypi.org/attestations/consuming-attestations/) ·
-[Declared dependency SBOM](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/sbom.cdx.json)
+[Declared dependency SBOM for 1.3.2](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/sbom.cdx.json)
 
 ## Backends
 
