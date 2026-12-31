@@ -1,6 +1,6 @@
 # Hermes Rubric
 
-**See the quotes behind every score your LLM judge gives.**
+**See what evidence your LLM judge found for each score.**
 
 Hermes Rubric scores an answer or a file against a list of checks. For each check, the judge first looks for a quote in the text, and Rubric drops any quote that isn't there. If the judge finds no evidence for a check, that check can't score above 3 out of 10.
 
@@ -24,7 +24,11 @@ We made up this report, and no test ran. **Rubric shows what a report contains, 
 
 ## Install
 
-You need Python 3.10 or later and a model. This example uses [Ollama](https://ollama.com/download) with `ollama pull qwen3.5:9b`.
+You need Python 3.10 or later. For this example:
+
+1. Install and start [Ollama](https://ollama.com/download). Leave it running on its default port, 11434.
+2. Run `ollama pull qwen3.5:9b`. The [download](https://ollama.com/library/qwen3.5:9b) is 6.6 or 7.6 GB, depending on the build Ollama picks.
+3. Save [report.md](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/cited-report/report.md) and [task.md](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/cited-report/task.md) in the folder where you'll run the commands.
 
 ```bash
 pip install hermes-rubric
@@ -36,7 +40,7 @@ hermes-rubric render result.json --out result.md
 
 `report.md` is the text to score. `task.md` says what was asked for. To see how it works without a model, [run the scripted example](#first-python-assessment).
 
-**Scores change between runs.** We scored this report twice and got 5.5, then 4.7, because the model wrote different checks each time. `--pin-rubric result.json` reuses the earlier checks, but the scores can still move.
+**Scores can change between runs.** We scored this report twice and got 5.5, then 4.7. The model wrote different checks each time. In the second run only, it labeled "Sessions now last 30 minutes instead of 5." as documentation, and Rubric limits a check to 6 when all its quotes are documentation. `--pin-rubric result.json` reuses the earlier checks, but the scores can still move.
 
 [![PyPI](https://img.shields.io/pypi/v/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
 [![Python](https://img.shields.io/pypi/pyversions/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
