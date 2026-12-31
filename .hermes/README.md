@@ -23,7 +23,10 @@ from Codex for a Claude change. For other authors, assign an independent
 maintainer. Contributors can hand the comparison to a maintainer without
 setting up a hosted review service.
 
-Use the same `--base <target-sha>` for all three Gate commands on a PR.
+For a PR, use a clean branch tracking the current target. Confirm that
+`git merge-base HEAD '@{upstream}'` equals the live target SHA before
+running `hermes-gate full`. Use that SHA with `--base` for fast and review.
+Check that all three receipts cover the same comparison.
 Before integration, verify the reviewer session against the author, the
 head and target, the diff digest, the reviewed files and the findings.
 Reuse that review while the comparison remains valid. If the reviewer
