@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.." || exit 1
 # Otherwise an inherited PYTHONPATH can hide missing dependencies or load a
 # different checkout. Never pass provider keys to any of the child processes.
 export PYTHONPATH="$PWD/src"
-unset ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY GOOGLE_GEMINI_API_KEY GOOGLE_API_KEY
+unset ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY GEMINI_API_KEY GOOGLE_GEMINI_API_KEY GOOGLE_API_KEY
 
 GREEN=$'\033[32m'
 RED=$'\033[31m'

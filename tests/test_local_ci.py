@@ -1,6 +1,5 @@
 """Exercise the native CI shell contract without installing or calling providers."""
 
-import os
 import shutil
 import subprocess
 import sys
@@ -12,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PROVIDER_KEYS = (
     "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "DASHSCOPE_API_KEY",
-    "GOOGLE_GEMINI_API_KEY", "GOOGLE_API_KEY",
+    "GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_API_KEY",
 )
 
 
@@ -29,6 +28,26 @@ def test_gate_keeps_independent_review_local():
     assert profile["gate"]["full_required_local"]
 
 
+def test_package_check_removes_external_imports_and_keys(tmp_path):
+    stub = tmp_path / "python3"
+    stub.write_text("""#!/bin/bash
+for name in $FORBIDDEN; do
+    if printenv "$name" >/dev/null; then exit 91; fi
+done
+[[ "$1 $2" == "-m build" ]] || exit 92
+exit 73
+""")
+    stub.chmod(0o755)
+    forbidden = (*PROVIDER_KEYS, "PYTHONPATH")
+    env = dict.fromkeys(forbidden, "test-placeholder")
+    env.update(PATH=f"{tmp_path}:/usr/bin:/bin", TMPDIR=str(tmp_path), FORBIDDEN=" ".join(forbidden))
+    result = subprocess.run(
+        ["/bin/bash", str(ROOT / ".hermes/check-package.sh")], env=env, check=False,
+    )
+    # The stub stops at the first build command before any packaging or downloads.
+    assert result.returncode == 73
+
+
 @pytest.fixture
 def native_ci(tmp_path):
     scripts = tmp_path / "scripts"
@@ -40,7 +59,7 @@ def native_ci(tmp_path):
     stub = tools / "python3"
     stub.write_text("""#!/bin/bash
 if [[ "${PYTHONPATH-}" != "$PWD/src" ]]; then echo "unexpected import path"; exit 90; fi
-for key in ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY GOOGLE_GEMINI_API_KEY GOOGLE_API_KEY; do
+for key in $FORBIDDEN; do
   if printenv "$key" >/dev/null; then echo "provider key present"; exit 91; fi
 done
 case "$*" in
@@ -68,8 +87,8 @@ esac
     log = tmp_path / "calls"
 
     def invoke(**overrides):
-        env = {key: value for key, value in os.environ.items() if key not in PROVIDER_KEYS}
-        env.update(PATH=f"{tools}:/usr/bin:/bin", CALL_LOG=str(log), **overrides)
+        env = dict(PATH=f"{tools}:/usr/bin:/bin", CALL_LOG=str(log),
+                   FORBIDDEN=" ".join(PROVIDER_KEYS), **overrides)
         result = subprocess.run(
             ["/bin/bash", str(scripts / "local-ci.sh")],
             env=env, capture_output=True, text=True, check=False,
