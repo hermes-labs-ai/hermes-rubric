@@ -43,6 +43,30 @@ Ollama requests set `think: false` for Qwen 3.5 models to leave the output
 budget available for assessment JSON. [Ollama generate API](https://docs.ollama.com/api/generate)
 · [Qwen 3.5 tags](https://ollama.com/library/qwen3.5)
 
+## OpenAI model selection
+
+The `openai` and `openai-sdk` backends default to `gpt-6-luna` on the
+global OpenAI endpoint. OpenAI lists it as the replacement for GPT-4o mini,
+which shuts down on January 14, 2027. Both backends use Chat Completions with
+`reasoning_effort: "none"`, `temperature: 0` and `max_completion_tokens`
+for GPT-6 Luna and GPT-5.6 Luna on OpenAI endpoints.
+See the [OpenAI deprecation schedule](https://developers.openai.com/api/docs/deprecations)
+and [deployment checklist](https://developers.openai.com/api/docs/guides/deployment-checklist).
+
+Set `HERMES_RUBRIC_OPENAI_MODEL` for the REST backend or
+`HERMES_RUBRIC_OPENAI_SDK_MODEL` for the SDK backend to pin a model. Model pins
+outside these two models retain their previous request settings.
+
+The SDK backend honors `OPENAI_BASE_URL`. OpenAI's documented regional HTTPS
+endpoints also default to GPT-6 Luna where the Chat Completions model list
+supports it. The UAE endpoint defaults to GPT-5.6 Luna, which OpenAI lists
+for Chat Completions with UAE regional processing. Custom providers retain
+`gpt-4o-mini` and their previous request settings. Choose a model supported by your provider or
+[OpenAI region](https://developers.openai.com/api/docs/guides/data-residency#api-endpoint-tool-and-model-support).
+
+To keep scores comparable, record the evaluator model and check the replacement
+against representative cases before relying on existing thresholds.
+
 ## Gemini backend defaults
 
 Both Gemini backends default to `gemini-3.5-flash-lite`. Google shut down
