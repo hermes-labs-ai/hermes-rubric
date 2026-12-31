@@ -18,10 +18,12 @@ hermes-gate full
 
 The maintainer running `hermes-gate review` needs the local
 `hermes-gate-review` adapter on PATH. It starts a fresh read-only session
-using the invoking tool. Run review from Claude for a Codex change and
-from Codex for a Claude change. For other authors, assign an independent
-maintainer. Contributors can hand the comparison to a maintainer without
-setting up a hosted review service.
+using the invoking tool. For a Codex change, have Claude assess the full
+comparison. For a Claude change, have Codex assess it. If Gate ran on the
+author's model family, keep the Gate receipt and obtain that technical
+review separately. For other authors, assign an independent maintainer.
+Contributors can hand the comparison to a maintainer without setting up
+a hosted review service.
 
 For a PR, use a clean branch tracking the current target. Confirm that
 `git merge-base HEAD '@{upstream}'` equals the live target SHA before
