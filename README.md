@@ -1,33 +1,49 @@
-<div align="center">
+# Hermes Rubric
 
-<h1>hermes-rubric</h1>
+**See the quotes behind every score your LLM judge gives.**
 
-Score agent outputs with citations.
+Hermes Rubric scores an answer or a file against a list of checks. For each check, the judge first looks for a quote in the text, and Rubric drops any quote that isn't there. If the judge finds no evidence for a check, that check can't score above 3 out of 10.
 
-hermes-rubric is developed by [Hermes Labs](https://hermes-labs.ai).
+## One report, scored
 
-Hermes Labs is an independent AI research and agentic infrastructure company building the reliability layer for autonomous systems.
+> I fixed the login timeout. Sessions now last 30 minutes instead of 5.
+> The change is in auth/session.py. All tests passed.
+
+The task also asked for the exact test command and what it printed. With Rubric 1.3.2, a local model wrote six checks and scored the report **5.5 out of 10**:
+
+| Check | Score | Quote from the report |
+| --- | --- | --- |
+| Evidence of Behavioral Change | 10 | "Sessions now last 30 minutes instead of 5." |
+| Specificity of File Reference | 6 | "The change is in auth/session.py." |
+| Test Status Clarity | 6 | "All tests passed." |
+| Exact Test Command Provided | 3 | None |
+| Exact Test Output Provided | 3 | "All tests passed." Not accepted as test output |
+| Claim-Evidence Mapping | 3 | None |
+
+We made up this report, and no test ran. **Rubric shows what a report contains, not whether it is true.** [See the full result and the files](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/cited-report/).
+
+## Install
+
+You need Python 3.10 or later and a model. This example uses [Ollama](https://ollama.com/download) with `ollama pull qwen3.5:9b`.
+
+```bash
+pip install hermes-rubric
+hermes-rubric --target report.md --context task.md \
+  --intent "Check that each claim in the report is backed by evidence." \
+  --backend ollama-local --out result.json
+hermes-rubric render result.json --out result.md
+```
+
+`report.md` is the text to score. `task.md` says what was asked for. To see how it works without a model, [run the scripted example](#first-python-assessment).
+
+**Scores change between runs.** We scored this report twice and got 5.5, then 4.7, because the model wrote different checks each time. `--pin-rubric result.json` reuses the earlier checks, but the scores can still move.
 
 [![PyPI](https://img.shields.io/pypi/v/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
 [![Python](https://img.shields.io/pypi/pyversions/hermes-rubric)](https://pypi.org/project/hermes-rubric/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/LICENSE)
 [![CI](https://github.com/hermes-labs-ai/hermes-rubric/actions/workflows/ci.yml/badge.svg)](https://github.com/hermes-labs-ai/hermes-rubric/actions/workflows/ci.yml)
 
-</div>
-
-[Product page](https://hermes-labs.ai/hermes-rubric) · [Sponsor on GitHub](https://github.com/sponsors/hermes-labs-ai?metadata_source=hermes-rubric-readme)
-
-**[Open the 9/10 report](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/examples/partial.md)** to see why it’s on hold.
-[Compare coverage offline](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md#create-a-markdown-report-offline)
-without a model or API key.
-
-> Pickup confirmation recorded.
-
-That’s all the evidence collector saw. The next line of the synthetic note
-mentions a separate review. The scripted score meets the minimum.
-This example also requires full coverage. You set the policy.
-
-[Install](https://github.com/hermes-labs-ai/hermes-rubric#install) · [Inspect AI](https://github.com/hermes-labs-ai/hermes-rubric#score-or-rescore-with-inspect-ai) · [CI with JUnit](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
+[Product page](https://hermes-labs.ai/hermes-rubric) · [Sponsor on GitHub](https://github.com/sponsors/hermes-labs-ai?metadata_source=hermes-rubric-readme) · [CI with JUnit](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/junit/)
 
 ## Score or rescore with Inspect AI
 
@@ -54,13 +70,7 @@ receive a score? [Eval Coverage Check](https://github.com/hermes-labs-ai/eval-co
 can [audit the scored log locally](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/ADAPTERS.md#check-coverage-after-scoring)
 against a roster frozen before the evaluation. It runs independently of Rubric.
 
-## Install
-
-The base package requires Python 3.10 or newer and PyYAML:
-
-```bash
-pip install hermes-rubric
-```
+## Agent skills and backends
 
 Install the `hermes-rubric` skill for GitHub Copilot CLI from the
 [Hermes Labs marketplace](https://github.com/hermes-labs-ai/plugins):
@@ -276,6 +286,14 @@ if result.coverage.status == "partial":
         print(limitation)
 ```
 
+A high score can still need a second look. In the scripted
+[9/10 report](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/examples/junit/examples/partial.md),
+all the evidence collector saw was "Pickup confirmation recorded." The next line
+of the synthetic note mentions a separate review. The score meets the example's
+minimum, but the example also requires full coverage, so it is on hold. You set
+the policy. [Compare coverage offline](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/docs/quickstart.md#create-a-markdown-report-offline)
+without a model or API key.
+
 `partial` means relevant material may not have been inspected. It must not be translated into “the evidence is absent.” Full chunked retrieval is a later engine capability, not a v1.1 claim.
 
 ## Feedback without hidden policy
@@ -384,6 +402,12 @@ pytest
 ```
 
 The adversarial tests in `tests/test_adversarial.py` are release gates. See [CONTRIBUTING.md](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/CONTRIBUTING.md).
+
+## About
+
+Hermes Rubric is developed by [Hermes Labs](https://hermes-labs.ai), an
+independent AI research and agentic infrastructure company building the
+reliability layer for autonomous systems.
 
 ## License
 

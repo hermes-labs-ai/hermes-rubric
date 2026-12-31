@@ -1,0 +1,346 @@
+{
+  "rubric": {
+    "rubric_intent": "Verify that every claim in the report regarding the login timeout fix is substantiated by specific file details and reproducible test evidence.",
+    "target_type": "document",
+    "dimensions": [
+      {
+        "id": "dim_1",
+        "name": "Specific File Identification",
+        "description": "Confirms that the report explicitly names the exact file (including path if applicable) that was modified to fix the timeout.",
+        "evidence_instructions": "Search for a filename ending in .py or similar that matches 'auth' or 'session'. Check if the file is stated as the location of the change.",
+        "weight": 3,
+        "hedge": false
+      },
+      {
+        "id": "dim_2",
+        "name": "Precise Change Description",
+        "description": "Ensures the report specifies the exact parameter or logic altered (e.g., timeout value) rather than just stating the problem was fixed.",
+        "evidence_instructions": "Look for a statement describing what changed in the file (e.g., 'timeout set to 30 minutes', 'session_duration updated').",
+        "weight": 3,
+        "hedge": false
+      },
+      {
+        "id": "dim_3",
+        "name": "Before/After State Definition",
+        "description": "Validates that the report clearly contrasts the previous timeout duration with the new duration to demonstrate the fix.",
+        "evidence_instructions": "Find a sentence comparing the old value (5 minutes) against the new value (30 minutes).",
+        "weight": 2,
+        "hedge": false
+      },
+      {
+        "id": "dim_4",
+        "name": "Exact Command Provision",
+        "description": "Requires that the report includes the verbatim text of the command used to verify the fix.",
+        "evidence_instructions": "Search for a code block or text string containing 'run', 'test', or 'execute' followed by specific syntax (e.g., curl, python test.py).",
+        "weight": 3,
+        "hedge": false
+      },
+      {
+        "id": "dim_5",
+        "name": "Observable Test Output",
+        "description": "Confirms that the actual printed output from running the command is included in the report.",
+        "evidence_instructions": "Check for a log snippet or text block showing the result of the test command (e.g., 'Login successful after 30 min').",
+        "weight": 3,
+        "hedge": false
+      },
+      {
+        "id": "dim_6",
+        "name": "Claim-Proof Correspondence",
+        "description": "Assesses whether every qualitative claim (e.g., 'all tests passed') is directly supported by the provided evidence.",
+        "evidence_instructions": "Verify that the phrase 'All tests passed' corresponds to the specific test output provided in dim_5, not just a vague assertion.",
+        "weight": 2,
+        "hedge": true
+      }
+    ]
+  },
+  "evidence_citations": [
+    {
+      "dim_id": "dim_1",
+      "evidence_found": true,
+      "confidence": "high",
+      "hedge": false,
+      "citations": [
+        {
+          "quote": "The change is in auth/session.py. All tests passed.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "doc"
+        }
+      ],
+      "evidence_summary": "The text explicitly identifies 'auth/session.py' as the file containing the modification to fix the login timeout.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 1,
+        "other": 0
+      },
+      "dim_name": "Specific File Identification"
+    },
+    {
+      "dim_id": "dim_2",
+      "evidence_found": true,
+      "confidence": "high",
+      "hedge": false,
+      "citations": [
+        {
+          "quote": "Sessions now last 30 minutes instead of 5. The change is in auth/session.py.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "doc"
+        }
+      ],
+      "evidence_summary": "The report explicitly specifies the altered parameter (session duration) and its new value (30 minutes) compared to the previous logic (5 minutes), while referencing the modified file.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 1,
+        "other": 0
+      },
+      "dim_name": "Precise Change Description"
+    },
+    {
+      "dim_id": "dim_3",
+      "evidence_found": true,
+      "confidence": "high",
+      "hedge": false,
+      "citations": [
+        {
+          "quote": "Sessions now last 30 minutes instead of 5.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "doc"
+        }
+      ],
+      "evidence_summary": "The text explicitly contrasts the previous timeout duration (5 minutes) with the new duration (30 minutes), clearly defining the before and after states of the fix.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 1,
+        "other": 0
+      },
+      "dim_name": "Before/After State Definition"
+    },
+    {
+      "dim_id": "dim_4",
+      "evidence_found": false,
+      "confidence": "low",
+      "hedge": true,
+      "citations": [],
+      "evidence_summary": "No verbatim command text containing 'run', 'test', or 'execute' followed by specific syntax was found in the provided content.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 0,
+        "other": 0
+      },
+      "dim_name": "Exact Command Provision"
+    },
+    {
+      "dim_id": "dim_5",
+      "evidence_found": true,
+      "confidence": "low",
+      "hedge": true,
+      "citations": [
+        {
+          "quote": "All tests passed.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "doc"
+        }
+      ],
+      "evidence_summary": "The section claims tests passed, but lacks a specific log snippet or command output showing the actual test result.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 1,
+        "other": 0
+      },
+      "dim_name": "Observable Test Output"
+    },
+    {
+      "dim_id": "dim_6",
+      "evidence_found": false,
+      "confidence": "low",
+      "hedge": true,
+      "citations": [],
+      "evidence_summary": "No test output or direct evidence showing 'All tests passed' in dim_5 was found within the provided target content; the claim is an unverified assertion.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 0,
+        "other": 0
+      },
+      "dim_name": "Claim-Proof Correspondence"
+    }
+  ],
+  "per_dim_scores": [
+    {
+      "dim_id": "dim_1",
+      "dim_name": "Specific File Identification",
+      "score": 6,
+      "score_rationale": "The report explicitly names 'auth/session.py' as the specific file modified to fix the login timeout, meeting the criteria for exemplary identification. [Score capped at 6: all citations are README/doc (self-marketing); no code/test evidence.]",
+      "evidence_drove_score": "\"The change is in auth/session.py. All tests passed.\" [S1:E1 \u2014 Whole document]",
+      "hedge_applied": false,
+      "citation_source_weight": 0.7
+    },
+    {
+      "dim_id": "dim_2",
+      "dim_name": "Precise Change Description",
+      "score": 6,
+      "score_rationale": "The report explicitly identifies the altered parameter as 'session duration', specifies the exact values (changed from 5 minutes to 30 minutes), and references the modified file location ('auth/session.py'). This fully satisfies the requirement for precise change description. [Score capped at 6: all citations are README/doc (self-marketing); no code/test evidence.]",
+      "evidence_drove_score": "\"Sessions now last 30 minutes instead of 5. The change is in auth/session.py.\"",
+      "hedge_applied": false,
+      "citation_source_weight": 0.7
+    },
+    {
+      "dim_id": "dim_3",
+      "dim_name": "Before/After State Definition",
+      "score": 6,
+      "score_rationale": "The report explicitly contrasts the previous timeout duration of 5 minutes with the new duration of 30 minutes, clearly defining both states to demonstrate the fix. [Score capped at 6: all citations are README/doc (self-marketing); no code/test evidence.]",
+      "evidence_drove_score": "\"Sessions now last 30 minutes instead of 5.\"",
+      "hedge_applied": false,
+      "citation_source_weight": 0.7
+    },
+    {
+      "dim_id": "dim_4",
+      "dim_name": "Exact Command Provision",
+      "score": 3,
+      "score_rationale": "The provided evidence explicitly states that no verbatim command text containing verification keywords was found in the content. Consequently, the requirement to include the exact command used to verify the fix is not met.",
+      "evidence_drove_score": "No verbatim command text containing 'run', 'test', or 'execute' followed by specific syntax was found in the provided content.",
+      "hedge_applied": true,
+      "citation_source_weight": 0.0
+    },
+    {
+      "dim_id": "dim_5",
+      "dim_name": "Observable Test Output",
+      "score": 4,
+      "score_rationale": "The report claims 'All tests passed' (S1:E1) but fails to provide any specific log snippet or command output showing the actual result.",
+      "evidence_drove_score": "\"All tests passed.\"",
+      "hedge_applied": true,
+      "citation_source_weight": 0.7
+    },
+    {
+      "dim_id": "dim_6",
+      "dim_name": "Claim-Proof Correspondence",
+      "score": 3,
+      "score_rationale": "The claim that 'All tests passed' is unverified by the provided evidence, which explicitly states no test output was found. Consequently, the claim lacks direct support.",
+      "evidence_drove_score": "No test output or direct evidence showing 'All tests passed' in dim_5 was found within the provided target content; the claim is an unverified assertion.",
+      "hedge_applied": true,
+      "citation_source_weight": 0.0
+    }
+  ],
+  "aggregate": 4.7,
+  "max_possible": 10.0,
+  "hedge_dims": [
+    "Exact Command Provision",
+    "Observable Test Output",
+    "Claim-Proof Correspondence"
+  ],
+  "hedge_note": "3 dimension(s) had thin evidence \u2014 scores for these are less reliable: Exact Command Provision, Observable Test Output, Claim-Proof Correspondence",
+  "dim_summaries": [
+    {
+      "dim_id": "dim_1",
+      "name": "Specific File Identification",
+      "score": 6,
+      "weight": 3,
+      "hedge": false
+    },
+    {
+      "dim_id": "dim_2",
+      "name": "Precise Change Description",
+      "score": 6,
+      "weight": 3,
+      "hedge": false
+    },
+    {
+      "dim_id": "dim_3",
+      "name": "Before/After State Definition",
+      "score": 6,
+      "weight": 2,
+      "hedge": false
+    },
+    {
+      "dim_id": "dim_4",
+      "name": "Exact Command Provision",
+      "score": 3,
+      "weight": 3,
+      "hedge": true
+    },
+    {
+      "dim_id": "dim_5",
+      "name": "Observable Test Output",
+      "score": 4,
+      "weight": 3,
+      "hedge": true
+    },
+    {
+      "dim_id": "dim_6",
+      "name": "Claim-Proof Correspondence",
+      "score": 3,
+      "weight": 2,
+      "hedge": true
+    }
+  ],
+  "receipt": {
+    "receipt_version": "1.1",
+    "timestamp_utc": "2026-12-31T19:03:31.217554+00:00",
+    "tool_version": "hermes-rubric 1.3.2",
+    "python_version": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "backend": "ollama-local",
+    "inputs": {
+      "intent": "Check that each claim in the report is backed by evidence.",
+      "context_path": "task.md",
+      "target_path": "report.md",
+      "target_hash_sha256": "8c7e6b205e3b1d47",
+      "context_hash_sha256": "f5473e1d030a4c5a",
+      "target_length_chars": 122,
+      "context_length_chars": 133
+    },
+    "pipeline": {
+      "result_schema_version": "1.0",
+      "stage_1_rubric_dimensions": 6,
+      "stage_1_rubric_hash_sha256": "c4512d05d079b0dca2c3f9fdc04dd07d36d81275c3ab4214f68b7a718534d24f",
+      "stage_1_rubric_source": "synthesized",
+      "stage_2_evidence_items": 6,
+      "stage_3_scores": 6,
+      "hedge_dimensions": [
+        "dim_4",
+        "dim_5",
+        "dim_6"
+      ],
+      "coverage": {
+        "status": "complete",
+        "strategy": "utf8-prefix",
+        "visible_bytes": 122,
+        "total_bytes": 122,
+        "considered_sources": 1,
+        "total_sources": 1,
+        "limitations": []
+      }
+    },
+    "reproducibility_note": "Records inputs, backend, and rubric_hash. The demonstrated agreement is batch-versus-per-dimension scoring on five fixtures; Stage-1 rubric synthesis is not deterministic. A rubric_hash diff between runs means the measuring stick itself changed \u2014 scores are not directly comparable."
+  },
+  "schema_version": "1.0",
+  "coverage": {
+    "status": "complete",
+    "strategy": "utf8-prefix",
+    "visible_bytes": 122,
+    "total_bytes": 122,
+    "considered_sources": 1,
+    "total_sources": 1,
+    "limitations": []
+  }
+}
