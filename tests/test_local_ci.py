@@ -39,6 +39,10 @@ def native_ci(tmp_path):
     # Handle both the historical standalone pip/ruff and interpreter-bound tools.
     stub = tools / "python3"
     stub.write_text("""#!/bin/bash
+if [[ "${PYTHONPATH-}" != "$PWD/src" ]]; then echo "unexpected import path"; exit 90; fi
+for key in ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY GOOGLE_GEMINI_API_KEY GOOGLE_API_KEY; do
+  if printenv "$key" >/dev/null; then echo "provider key present"; exit 91; fi
+done
 case "$*" in
   *pip*|*--dry-run*)
     echo "resolver $*" >> "$CALL_LOG"
@@ -50,10 +54,6 @@ case "$*" in
     exit "${RUFF_STATUS:-0}" ;;
   '-m pytest'*)
     echo pytest >> "$CALL_LOG"
-    if [[ "${PYTHONPATH-}" != "$PWD/src" ]]; then echo "unexpected import path"; exit 90; fi
-    for key in ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY GOOGLE_GEMINI_API_KEY GOOGLE_API_KEY; do
-      if printenv "$key" >/dev/null; then echo "provider key present"; exit 91; fi
-    done
     exit "${PYTEST_STATUS:-0}" ;;
   *"import agents.testing"*"import inspect_ai"*)
     echo preflight >> "$CALL_LOG"

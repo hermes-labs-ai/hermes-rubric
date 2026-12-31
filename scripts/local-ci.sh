@@ -7,7 +7,13 @@
 # Exits 0 if all checks pass; 1 otherwise.
 
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
+
+# Resolve tools, check SDK imports and run pytest with the same import path.
+# Otherwise an inherited PYTHONPATH can hide missing dependencies or load a
+# different checkout. Never pass provider keys to any of the child processes.
+export PYTHONPATH="$PWD/src"
+unset ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY GOOGLE_GEMINI_API_KEY GOOGLE_API_KEY
 
 GREEN=$'\033[32m'
 RED=$'\033[31m'
@@ -52,12 +58,7 @@ fi
 run "ruff check src/ tests/" python3 -m ruff check --select E4,E7,E9,F src/ tests/
 
 # One full suite proves both the test contract and the no-provider-key contract.
-# Remove keys for the entire child process without reading or printing values.
-# Keep another checkout on the caller's PYTHONPATH out of pytest and its plugins.
-run "pytest with all API keys unset" env \
-    -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u DASHSCOPE_API_KEY \
-    -u GOOGLE_GEMINI_API_KEY -u GOOGLE_API_KEY \
-    PYTHONPATH="$PWD/src" python3 -m pytest tests/ -q
+run "pytest with all API keys unset" python3 -m pytest tests/ -q
 
 echo ""
 echo "==================================="
