@@ -2,7 +2,9 @@
 # Mirror CI's package job with fresh artifacts and isolated install environments.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY GOOGLE_GEMINI_API_KEY GOOGLE_API_KEY
+# Exercise the installed packages without importing another checkout.
+unset PYTHONPATH
+unset ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY GEMINI_API_KEY GOOGLE_GEMINI_API_KEY GOOGLE_API_KEY
 
 package_tmp="$(mktemp -d)"
 trap 'rm -rf -- "$package_tmp"' EXIT
