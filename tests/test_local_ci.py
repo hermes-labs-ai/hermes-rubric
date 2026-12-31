@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,19 @@ PROVIDER_KEYS = (
     "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "DASHSCOPE_API_KEY",
     "GOOGLE_GEMINI_API_KEY", "GOOGLE_API_KEY",
 )
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="Gate requires Python 3.11+")
+def test_gate_keeps_independent_review_local():
+    import tomllib
+
+    with (ROOT / ".hermes" / "gate.toml").open("rb") as stream:
+        profile = tomllib.load(stream)
+    review = profile["review"]
+    assert review["provider"] == "jsonl"
+    assert review["argv"] == ["hermes-gate-review"]
+    assert not review.get("fallback_argv")
+    assert profile["gate"]["full_required_local"]
 
 
 @pytest.fixture

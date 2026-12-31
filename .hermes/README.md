@@ -12,8 +12,27 @@ Install the project and full gate dependencies into that environment:
 python3 -m pip install -e '.[dev,inspect,openai-agents]' pytest-mock build twine
 hermes-gate fast
 hermes-gate full
-hermes-gate review
 ```
+
+## Independent review
+
+The maintainer running `hermes-gate review` needs the local
+`hermes-gate-review` adapter on PATH. It starts a fresh read-only session
+using the invoking tool. Run review from Claude for a Codex change and
+from Codex for a Claude change. For other authors, assign an independent
+maintainer. Contributors can hand the comparison to a maintainer without
+setting up a hosted review service.
+
+Use the same `--base <target-sha>` for all three Gate commands on a PR.
+Before integration, verify the reviewer session against the author, the
+head and target, the diff digest, the reviewed files and the findings.
+Reuse that review while the comparison remains valid. If the reviewer
+is unavailable, keep the change with engineering and hand it to another
+eligible independent reviewer. Preserve required checks and human reviews.
+Sourcery is opt-in for substantive changes. A skipped or declined review
+carries no approval. Resolve findings from every source.
+
+## Checks
 
 Keep that environment's `bin` directory on `PATH` when running `hermes-gate`.
 CI uses `python3 .hermes/hermes_gate_runner.py full` directly. The full contract
