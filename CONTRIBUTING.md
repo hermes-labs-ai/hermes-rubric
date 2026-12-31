@@ -7,7 +7,7 @@ Bugs and feature requests: https://github.com/hermes-labs-ai/hermes-rubric/issue
 1. Set up a Python 3.12 virtual environment: `python3.12 -m venv .venv && . .venv/bin/activate`.
 2. Install the test and packaging dependencies: `python3 -m pip install -e ".[dev,inspect,openai-agents]" pytest-mock build twine`.
 3. Run `bash scripts/local-ci.sh` for dependency resolution, required SDK imports, Ruff, and the full suite with provider keys unset. Missing tools or integration extras are failures. This is the same native test contract used by the CI Python matrix.
-4. Run `hermes-gate fast`, `hermes-gate full`, and `hermes-gate review` before submitting. Full includes the native test contract and checks fresh wheel/source distributions in isolated environments; see [.hermes/README.md](.hermes/README.md).
+4. Include your test results with the PR. Maintainers verify `hermes-gate fast`, `hermes-gate full`, and independent `hermes-gate review` on the same comparison before merging. Full also checks fresh wheel and source distributions in isolated environments. See [the maintainer guide](.hermes/README.md) for the review handoff.
 5. Both adversarial tests in `test_adversarial.py` must pass, and no API key can be required for the suite.
 6. Any new dimension in the rubric synthesizer must cite a failure mode from `calibration/failure-mode-taxonomy.md`.
 

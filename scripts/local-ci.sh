@@ -53,10 +53,11 @@ run "ruff check src/ tests/" python3 -m ruff check --select E4,E7,E9,F src/ test
 
 # One full suite proves both the test contract and the no-provider-key contract.
 # Remove keys for the entire child process without reading or printing values.
+# Keep another checkout on the caller's PYTHONPATH out of pytest and its plugins.
 run "pytest with all API keys unset" env \
     -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u DASHSCOPE_API_KEY \
     -u GOOGLE_GEMINI_API_KEY -u GOOGLE_API_KEY \
-    python3 -m pytest tests/ -q
+    PYTHONPATH="$PWD/src" python3 -m pytest tests/ -q
 
 echo ""
 echo "==================================="

@@ -50,6 +50,7 @@ case "$*" in
     exit "${RUFF_STATUS:-0}" ;;
   '-m pytest'*)
     echo pytest >> "$CALL_LOG"
+    if [[ "${PYTHONPATH-}" != "$PWD/src" ]]; then echo "unexpected import path"; exit 90; fi
     for key in ANTHROPIC_API_KEY OPENAI_API_KEY DASHSCOPE_API_KEY GOOGLE_GEMINI_API_KEY GOOGLE_API_KEY; do
       if printenv "$key" >/dev/null; then echo "provider key present"; exit 91; fi
     done
@@ -91,7 +92,9 @@ def test_resolver_failure_stops_before_sdk_lint_or_suite(native_ci, status, outp
 
 
 def test_success_uses_required_extras_and_one_keyless_suite(native_ci):
-    result, calls = native_ci(**dict.fromkeys(PROVIDER_KEYS, "test-placeholder"))
+    result, calls = native_ci(
+        PYTHONPATH="/other-checkout/src", **dict.fromkeys(PROVIDER_KEYS, "test-placeholder")
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     assert calls[0].startswith("resolver -m pip install --dry-run -e .[dev,inspect,openai-agents]")
     assert len(calls) == 4
