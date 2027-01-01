@@ -64,8 +64,13 @@ for Chat Completions with UAE regional processing. Custom providers retain
 `gpt-4o-mini` and their previous request settings. Choose a model supported by your provider or
 [OpenAI region](https://developers.openai.com/api/docs/guides/data-residency#api-endpoint-tool-and-model-support).
 
-To keep scores comparable, record the evaluator model and check the replacement
-against representative cases before relying on existing thresholds.
+If the provider answers `model_not_found`, the assessment stops with an error
+that names the model and the variable to set. Hermes Rubric does not switch to
+another model on its own.
+
+Scores can differ between models. To keep them comparable, record the evaluator
+model and check the replacement against representative cases before relying on
+existing thresholds.
 
 ## Gemini backend defaults
 

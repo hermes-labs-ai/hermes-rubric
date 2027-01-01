@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The `openai` and `openai-sdk` backends now default to `gpt-6-luna` on OpenAI
+  endpoints (`gpt-5.6-luna` in the UAE region). OpenAI
+  [retires `gpt-4o-mini`](https://developers.openai.com/api/docs/deprecations)
+  on January 14, 2027. Scores can differ between models, so recheck any
+  threshold before relying on it. Custom gateways keep `gpt-4o-mini`. See
+  [OpenAI model selection](docs/BACKENDS.md#openai-model-selection) for how to
+  choose a model.
+
+### Fixed
+
+- When OpenAI reports that a model is not available, the error names the model
+  and the environment variable that selects another one.
+
 ## [1.3.3] - 2026-12-31
 
 ### Added
@@ -50,10 +67,6 @@
   Callers should inspect coverage and identity before using the estimate.
 - [Aggregation](src/hermes_rubric/score.py) raises `ValueError` for empty,
   ambiguous or incomplete score assignments. An observed zero remains valid.
-- Use GPT-6 Luna by default for the opt-in OpenAI REST and SDK backends where
-  OpenAI documents support, ahead of GPT-4o mini's retirement. See
-  [OpenAI model selection](docs/BACKENDS.md#openai-model-selection) for model
-  overrides and guidance on comparing scores.
 
 See the [release notes](RELEASE-NOTES-v1.3.3.md) for what can change a score
 and how to compare results before changing a threshold.

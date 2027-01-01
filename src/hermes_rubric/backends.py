@@ -380,6 +380,24 @@ def _openai_chat_options(
     return {"temperature": 0, "seed": 42, "max_tokens": max_tokens}
 
 
+def _openai_error_code(body: str) -> str | None:
+    """Return `error.code` from an OpenAI error body, if it has one."""
+    try:
+        code = json.loads(body)["error"]["code"]
+    except (KeyError, TypeError, ValueError):
+        return None
+    return code if isinstance(code, str) else None
+
+
+def _openai_model_unavailable(model: str, env_var: str, detail: str) -> str:
+    return (
+        f"OpenAI call failed: model {model!r} is not available. It may be retired, "
+        f"or this API key or provider may not offer it. Set {env_var} to a model "
+        "you can use. Scores can differ between models. Retirement dates: "
+        f"https://developers.openai.com/api/docs/deprecations. Provider reply: {detail[:400]}"
+    )
+
+
 def _call_openai(prompt: str, max_tokens: int) -> str:
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
@@ -405,12 +423,16 @@ def _call_openai(prompt: str, max_tokens: int) -> str:
                 data = json.loads(resp.read())
                 return data["choices"][0]["message"]["content"].strip()
         except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", errors="replace")[:400]
+            body = e.read().decode("utf-8", errors="replace")
             if e.code in (429, 502, 503, 504) and attempt < 3:
                 last_err = e
                 time.sleep(backoff)
                 continue
-            raise RuntimeError(f"OpenAI call failed (HTTP {e.code}): {body}") from e
+            if _openai_error_code(body) == "model_not_found":
+                raise RuntimeError(_openai_model_unavailable(
+                    model, "HERMES_RUBRIC_OPENAI_MODEL", body,
+                )) from e
+            raise RuntimeError(f"OpenAI call failed (HTTP {e.code}): {body[:400]}") from e
         except urllib.error.URLError as e:
             if attempt < 3:
                 last_err = e
@@ -499,14 +521,22 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
     host = _openai_sdk_https_host()
     model = _openai_sdk_model(host)
     client = OpenAI(api_key=api_key)
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": prompt}],
-        # Forward provider options through the older supported SDK as well.
-        extra_body=_openai_chat_options(
-            model, max_tokens, first_party=host in _OPENAI_API_HOSTS,
-        ),
-    )
+    try:
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            # Forward provider options through the older supported SDK as well.
+            extra_body=_openai_chat_options(
+                model, max_tokens, first_party=host in _OPENAI_API_HOSTS,
+            ),
+        )
+    except Exception as e:
+        # SDK API errors carry the provider's `error.code`.
+        if getattr(e, "code", None) != "model_not_found":
+            raise
+        raise RuntimeError(_openai_model_unavailable(
+            model, "HERMES_RUBRIC_OPENAI_SDK_MODEL", str(e),
+        )) from e
     return (resp.choices[0].message.content or "").strip()
 
 
