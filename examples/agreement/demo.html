@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How can every score change and κ stay at 1? · Hermes Rubric</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f4ee;color:#152e30;font:16px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:3rem 1rem}
+header{font:700 .8rem monospace;letter-spacing:.12em;color:#08675e}
+h1{font:normal clamp(2rem,6vw,3.6rem)/1.04 Georgia,serif;max-width:20ch;margin:.5em 0}
+details{background:white;border:1px solid #ccd6cf;border-radius:12px;margin:1rem 0;padding:1rem}
+summary{cursor:pointer;font-weight:700;font-size:1.1rem}
+.stats{display:flex;flex-wrap:wrap;gap:1rem;padding:1rem 0}
+.stats div{flex:1 1 110px;color:#155e58;background:#edf7f3;padding:.8rem;border-radius:8px}
+b{display:block;font-size:clamp(1.1rem,3.5vw,1.65rem)}
+table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+caption{text-align:left;color:#506363;margin:.5rem 0}
+td,th{padding:.65rem .25rem;border-bottom:1px solid #dbe2db}
+thead{background:#163d40;color:white}
+th[scope]{white-space:pre-wrap;unicode-bidi:isolate}
+.missing{background:#fff3dc;color:#784312}
+p,td,th{overflow-wrap:anywhere}
+p{margin:.7em 0}
+@media(max-width:550px){details{padding:.7rem}table{font-size:.82rem;table-layout:fixed}
+th:first-child{width:26%}th:last-child{width:29%}.stats{gap:.4rem}.stats div{font-size:.85rem}}
+</style></head>
+<body><main><header>HERMES RUBRIC · 1.3.3</header>
+<h1>How can every score change and κ stay at 1?</h1><p>Synthetic scores. Expand each case to see what changes. No judge ran.</p>
+<p>Cohen’s κ compares rounded scores on shared check names, adjusting for chance.
+For example, 2.6 and 3.4 both round to 3. Halfway values round to the even integer.</p>
+<details open><summary>Different scores, same bins</summary>
+    <div class="stats">
+      <div>Raw scores changed<b>3 of 3</b></div>
+      <div>Matched κ<b>1.0</b></div>
+      <div>Overall κ<b>1.0</b></div>
+    </div>
+    <table>
+      <caption>Run A → run B · 3 shared scored checks</caption>
+      <thead><tr><th>Check</th><th>Original</th><th>Bin</th><th>Result</th></tr></thead>
+      <tbody><tr><th scope="row">File named</th><td>2.6 → 3.4</td><td>3 → 3</td><td>Same bin</td></tr><tr><th scope="row">Test command</th><td>9.6 → 10</td><td>10 → 10</td><td>Same bin</td></tr><tr><th scope="row">Test output</th><td>2 → 2.4</td><td>2 → 2</td><td>Same bin</td></tr></tbody>
+    </table>
+    <p><strong>Limits</strong> · None reported</p>
+    <p><strong>Target coverage</strong> · A unknown · B unknown</p>
+    <p><strong>Receipt checks</strong> · target unknown · rubric unknown · context unknown · source_layout unknown</p></details><details><summary>Remove the test output check</summary>
+    <div class="stats">
+      <div>Raw scores changed<b>2 of 2</b></div>
+      <div>Matched κ<b>1.0</b></div>
+      <div>Overall κ<b>Unavailable</b></div>
+    </div>
+    <table>
+      <caption>Run A → run B · 2 shared scored checks</caption>
+      <thead><tr><th>Check</th><th>Original</th><th>Bin</th><th>Result</th></tr></thead>
+      <tbody><tr><th scope="row">File named</th><td>2.6 → 3.4</td><td>3 → 3</td><td>Same bin</td></tr><tr><th scope="row">Test command</th><td>9.6 → 10</td><td>10 → 10</td><td>Same bin</td></tr><tr class="missing"><th scope="row">Test output</th><td>A only · 2</td><td>—</td><td>Excluded</td></tr></tbody>
+    </table>
+    <p><strong>Limits</strong> · partial_overlap</p>
+    <p><strong>Target coverage</strong> · A unknown · B unknown</p>
+    <p><strong>Receipt checks</strong> · target unknown · rubric unknown · context unknown · source_layout unknown</p></details><details><summary>Move one score across a boundary</summary>
+    <div class="stats">
+      <div>Raw scores changed<b>3 of 3</b></div>
+      <div>Matched κ<b>0.5714</b></div>
+      <div>Overall κ<b>0.5714</b></div>
+    </div>
+    <table>
+      <caption>Run A → run B · 3 shared scored checks</caption>
+      <thead><tr><th>Check</th><th>Original</th><th>Bin</th><th>Result</th></tr></thead>
+      <tbody><tr><th scope="row">File named</th><td>2.6 → 3.6</td><td>3 → 4</td><td>Changed bin</td></tr><tr><th scope="row">Test command</th><td>9.6 → 10</td><td>10 → 10</td><td>Same bin</td></tr><tr><th scope="row">Test output</th><td>2 → 2.4</td><td>2 → 2</td><td>Same bin</td></tr></tbody>
+    </table>
+    <p><strong>Limits</strong> · None reported</p>
+    <p><strong>Target coverage</strong> · A unknown · B unknown</p>
+    <p><strong>Receipt checks</strong> · target unknown · rubric unknown · context unknown · source_layout unknown</p></details><details><summary>Give every check the same score</summary>
+    <div class="stats">
+      <div>Raw scores changed<b>0 of 3</b></div>
+      <div>Matched κ<b>Unavailable</b></div>
+      <div>Overall κ<b>Unavailable</b></div>
+    </div>
+    <table>
+      <caption>Run A → run B · 3 shared scored checks</caption>
+      <thead><tr><th>Check</th><th>Original</th><th>Bin</th><th>Result</th></tr></thead>
+      <tbody><tr><th scope="row">File named</th><td>3 → 3</td><td>3 → 3</td><td>Same score</td></tr><tr><th scope="row">Test command</th><td>3 → 3</td><td>3 → 3</td><td>Same score</td></tr><tr><th scope="row">Test output</th><td>3 → 3</td><td>3 → 3</td><td>Same score</td></tr></tbody>
+    </table>
+    <p><strong>Limits</strong> · undefined_constant_marginals</p>
+    <p><strong>Target coverage</strong> · A unknown · B unknown</p>
+    <p><strong>Receipt checks</strong> · target unknown · rubric unknown · context unknown · source_layout unknown</p></details>
+<p>Matched κ covers the overlap. Overall κ is the report’s mean_kappa field.
+It disappears for partial overlap, unscored rows, incomplete reported coverage
+or a source layout recorded on only one side. If both runs always use the same
+single bin, chance agreement is already 100% and κ is undefined.</p>
+<p>Unknown identity means the files lack evidence for that comparison.
+Check the inputs and settings separately. Agreement cannot show that either judge was right.</p>
+</main></body></html>

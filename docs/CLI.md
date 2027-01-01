@@ -82,6 +82,10 @@ establish correctness, independent evidence or equivalent scoring modes.
 hermes-rubric kappa --run1 <result_a.json> --run2 <result_b.json>
 ```
 
+[How can every score change and κ stay at 1?](../examples/agreement/)
+Compare the raw and rounded pairs in a local HTML report. Try the saved
+examples or use your own assessment files.
+
 See `hermes-rubric kappa --help` for full options.
 
 ## Class-aware mode
