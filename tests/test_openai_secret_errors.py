@@ -95,6 +95,8 @@ class _Reply(BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers["Content-Length"]))
         body = b'{"error": {"message": "ordinary reply text", "code": "some_code"}}'
         self.send_response(int(self.path.split("/")[1]))
+        if "damaged-gzip" in self.path:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -194,6 +196,14 @@ def test_http_errors_keep_their_text(offline, server, backend, status):
     offline(f"http://{server}/{status}")
     with pytest.raises(Exception, match=f"{status}.*ordinary reply text"):
         backends.call("ping", backend=backend)
+
+
+def test_damaged_compressed_reply_is_not_blamed_on_the_settings(offline, server):
+    openai = pytest.importorskip("openai")
+    offline(f"http://{server}/200/damaged-gzip")
+    with pytest.raises(openai.APIConnectionError) as caught:
+        backends.call("ping", backend="openai-sdk")
+    assert "DecodingError" in "".join(traceback.format_exception(caught.value))
 
 
 @pytest.mark.parametrize("backend", ["openai", "openai-sdk"])

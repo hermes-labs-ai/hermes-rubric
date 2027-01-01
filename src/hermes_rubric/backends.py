@@ -428,6 +428,9 @@ def _unsafe_error(error: BaseException | None) -> BaseException | None:
         ):
             # urllib's own complaint about an address, not a network failure.
             return error
+        if type(error).__name__ == "DecodingError":
+            # The server replied. Any cause is a decompression library's error.
+            return None
         if error.__cause__ is not None or error.__suppress_context__:
             error = error.__cause__
         else:
