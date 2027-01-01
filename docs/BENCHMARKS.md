@@ -18,6 +18,9 @@ a research report and a placeholder document.
 
 `hermes-rubric kappa --run1 <run_a.json> --run2 <run_b.json>` measures agreement above chance between binned scores for shared dimensions in two completed runs on the same target.
 
+[Open the four-case agreement example](../examples/agreement/) to see how
+rounding can hide a change and how a missing check affects the result.
+
 The [correction and replay instructions](../experiments/batch-equiv-2026-04-25/RESULTS.md)
 withdraw the historical pass. Constant marginals can force perfect observed
 agreement while κ is undefined. Shared input mistakes can also yield matching
