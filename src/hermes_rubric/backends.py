@@ -59,21 +59,7 @@ _OPENAI_DEFAULT_MODEL = "gpt-6-luna"
 _OPENAI_UAE_DEFAULT_MODEL = "gpt-5.6-luna"
 _OPENAI_SDK_LEGACY_DEFAULT_MODEL = "gpt-4o-mini"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-# https://developers.openai.com/api/docs/guides/data-residency#api-endpoint-tool-and-model-support
-# The UAE processing endpoint supports GPT-5.6 Luna for Chat Completions.
-_OPENAI_LUNA_DEFAULT_HOSTS = frozenset({
-    "api.openai.com",
-    "us.api.openai.com",
-    "eu.api.openai.com",
-    "au.api.openai.com",
-    "ca.api.openai.com",
-    "jp.api.openai.com",
-    "in.api.openai.com",
-    "sg.api.openai.com",
-    "kr.api.openai.com",
-    "gb.api.openai.com",
-})
-_OPENAI_API_HOSTS = _OPENAI_LUNA_DEFAULT_HOSTS | {"ae.api.openai.com"}
+_OPENAI_LUNA_MODELS = frozenset({_OPENAI_DEFAULT_MODEL, _OPENAI_UAE_DEFAULT_MODEL})
 
 _OLLAMA_DEFAULT_MODEL = "qwen3.5:9b"
 _OLLAMA_FALLBACK_MODELS = ["gemma3:12b", "gemma3:4b", "mistral:7b", "qwen3.5:4b"]
@@ -368,10 +354,26 @@ def _gemini_sampling_options(model: str) -> dict[str, int]:
     return {}
 
 
-def _openai_chat_options(
-    model: str, max_tokens: int, *, first_party: bool = True,
-) -> dict[str, int | str]:
-    if first_party and model in {_OPENAI_DEFAULT_MODEL, _OPENAI_UAE_DEFAULT_MODEL}:
+def _openai_default_model(host: str | None) -> str:
+    """Return the default model for an endpoint host, for both OpenAI backends.
+
+    OpenAI's regional and Private Link hosts are all below api.openai.com, a
+    name only OpenAI controls. Match that whole suffix, never a part of a name.
+    https://developers.openai.com/api/docs/guides/private-link
+    https://developers.openai.com/api/docs/guides/data-residency
+    """
+    if host == "ae.api.openai.com":
+        # OpenAI lists GPT-5.6 Luna, not GPT-6 Luna, for UAE regional processing.
+        return _OPENAI_UAE_DEFAULT_MODEL
+    if host is not None and (host == "api.openai.com" or host.endswith(".api.openai.com")):
+        return _OPENAI_DEFAULT_MODEL
+    return _OPENAI_SDK_LEGACY_DEFAULT_MODEL
+
+
+def _openai_chat_options(model: str, max_tokens: int) -> dict[str, int | str]:
+    # Follow the model on every endpoint. Luna reasons by default, and OpenAI
+    # accepts temperature only when reasoning effort is "none".
+    if model in _OPENAI_LUNA_MODELS:
         return {
             "reasoning_effort": "none",
             "temperature": 0,
@@ -444,7 +446,9 @@ def _call_openai(prompt: str, max_tokens: int) -> str:
 
 
 def openai_model() -> str:
-    return os.environ.get("HERMES_RUBRIC_OPENAI_MODEL", _OPENAI_DEFAULT_MODEL)
+    return os.environ.get(
+        "HERMES_RUBRIC_OPENAI_MODEL", _openai_default_model("api.openai.com"),
+    )
 
 
 def _call_ollama(prompt: str, max_tokens: int) -> str:
@@ -487,18 +491,10 @@ def _openai_sdk_https_host() -> str | None:
     return endpoint.hostname if endpoint.scheme == "https" else None
 
 
-def _openai_sdk_model(host: str | None) -> str:
-    if host == "ae.api.openai.com":
-        default_model = _OPENAI_UAE_DEFAULT_MODEL
-    elif host in _OPENAI_LUNA_DEFAULT_HOSTS:
-        default_model = _OPENAI_DEFAULT_MODEL
-    else:
-        default_model = _OPENAI_SDK_LEGACY_DEFAULT_MODEL
-    return os.environ.get("HERMES_RUBRIC_OPENAI_SDK_MODEL", default_model)
-
-
 def openai_sdk_model() -> str:
-    return _openai_sdk_model(_openai_sdk_https_host())
+    return os.environ.get(
+        "HERMES_RUBRIC_OPENAI_SDK_MODEL", _openai_default_model(_openai_sdk_https_host()),
+    )
 
 
 def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
@@ -519,17 +515,14 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY not set; cannot use openai-sdk backend")
-    host = _openai_sdk_https_host()
-    model = _openai_sdk_model(host)
+    model = openai_sdk_model()
     client = OpenAI(api_key=api_key)
     try:
         resp = client.chat.completions.create(
             model=model,
             messages=[{"role": "user", "content": prompt}],
             # Forward provider options through the older supported SDK as well.
-            extra_body=_openai_chat_options(
-                model, max_tokens, first_party=host in _OPENAI_API_HOSTS,
-            ),
+            extra_body=_openai_chat_options(model, max_tokens),
         )
     except Exception as e:
         # SDK API errors carry the provider's `error.code`.

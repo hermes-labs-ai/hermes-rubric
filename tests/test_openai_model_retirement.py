@@ -51,7 +51,9 @@ def openai_server(monkeypatch):
     base_url = f"http://127.0.0.1:{server.server_port}/v1"
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_BASE_URL", base_url)
+    # urllib prefers the lowercase name when both are set.
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
     monkeypatch.delenv("HERMES_RUBRIC_OPENAI_MODEL", raising=False)
     monkeypatch.delenv("HERMES_RUBRIC_OPENAI_SDK_MODEL", raising=False)
     monkeypatch.setattr(backends, "_OPENAI_URL", f"{base_url}/chat/completions")

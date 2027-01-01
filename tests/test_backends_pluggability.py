@@ -272,16 +272,51 @@ def test_openai_sdk_backend_invokes_sdk(
         ),
         (
             "https://compatible.example/llm/v1",
+            None,
+            "https://compatible.example/llm/v1",
+            "gpt-4o-mini",
+            {"seed": 42, "max_tokens": 400},
+        ),
+        (
+            "https://compatible.example/llm/v1",
             "gpt-6-luna",
             "https://compatible.example/llm/v1",
             "gpt-6-luna",
-            {"seed": 42, "max_tokens": 400},
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
         ),
         (
             "https://compatible.example/llm/v1",
             "gpt-5.6-luna",
             "https://compatible.example/llm/v1",
             "gpt-5.6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://compatible.example/llm/v1",
+            "openai/gpt-6-luna",
+            "https://compatible.example/llm/v1",
+            "openai/gpt-6-luna",
+            {"seed": 42, "max_tokens": 400},
+        ),
+        (
+            "https://southcentralus.privatelink.api.openai.com/v1",
+            None,
+            "https://southcentralus.privatelink.api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://southcentralus.privatelink.api.openai.com/v1",
+            "gpt-6-luna",
+            "https://southcentralus.privatelink.api.openai.com/v1",
+            "gpt-6-luna",
+            {"reasoning_effort": "none", "max_completion_tokens": 400},
+        ),
+        (
+            "https://southcentralus.privatelink.api.openai.com/v1",
+            "gpt-4o",
+            "https://southcentralus.privatelink.api.openai.com/v1",
+            "gpt-4o",
             {"seed": 42, "max_tokens": 400},
         ),
     ],
@@ -336,6 +371,44 @@ def test_openai_sdk_chat_completions_wire(
         "temperature": 0,
         **options,
     }
+
+
+@pytest.mark.parametrize(
+    "base_url, model",
+    [
+        # https://developers.openai.com/api/docs/guides/data-residency
+        ("https://api.openai.com/v1", "gpt-6-luna"),
+        ("https://us.api.openai.com/v1", "gpt-6-luna"),
+        ("https://eu.api.openai.com/v1", "gpt-6-luna"),
+        ("https://au.api.openai.com/v1", "gpt-6-luna"),
+        ("https://ca.api.openai.com/v1", "gpt-6-luna"),
+        ("https://jp.api.openai.com/v1", "gpt-6-luna"),
+        ("https://in.api.openai.com/v1", "gpt-6-luna"),
+        ("https://sg.api.openai.com/v1", "gpt-6-luna"),
+        ("https://kr.api.openai.com/v1", "gpt-6-luna"),
+        ("https://gb.api.openai.com/v1", "gpt-6-luna"),
+        ("https://ae.api.openai.com/v1", "gpt-5.6-luna"),
+        # https://developers.openai.com/api/docs/guides/private-link
+        ("https://southcentralus.privatelink.api.openai.com/v1", "gpt-6-luna"),
+        ("https://westus.privatelink.api.openai.com/v1", "gpt-6-luna"),
+        ("https://eastus2.privatelink.api.openai.com/v1", "gpt-6-luna"),
+        ("https://spaincentral.privatelink.api.openai.com/v1", "gpt-6-luna"),
+        ("https://privatelink.enterprise.unified-1.api.openai.com/v1", "gpt-6-luna"),
+        # Hosts that only look like OpenAI's.
+        ("https://privatelink.api.openai.com.evil.example/v1", "gpt-4o-mini"),
+        ("https://evil-api.openai.com.example/v1", "gpt-4o-mini"),
+        ("https://fakeapi.openai.com/v1", "gpt-4o-mini"),
+        ("https://api-openai.com/v1", "gpt-4o-mini"),
+        ("https://api.openai.com@evil.example/v1", "gpt-4o-mini"),
+        ("https://evil.example/api.openai.com/v1", "gpt-4o-mini"),
+    ],
+)
+def test_openai_sdk_default_model_by_host(monkeypatch, base_url, model):
+    from hermes_rubric import backends
+
+    monkeypatch.setenv("OPENAI_BASE_URL", base_url)
+    monkeypatch.delenv("HERMES_RUBRIC_OPENAI_SDK_MODEL", raising=False)
+    assert backends.openai_sdk_model() == model
 
 
 def test_openai_sdk_backend_missing_sdk(monkeypatch):

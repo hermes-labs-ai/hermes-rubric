@@ -5,14 +5,18 @@
 ### Changed
 
 - The `openai` and `openai-sdk` backends now default to `gpt-6-luna` on OpenAI
-  endpoints (`gpt-5.6-luna` in the UAE region). OpenAI
+  endpoints, including regional and Private Link hosts (`gpt-5.6-luna` in the
+  UAE region). OpenAI
   [retires `gpt-4o-mini`](https://developers.openai.com/api/docs/deprecations)
   on January 14, 2027. Scores can differ between models, so recheck any
-  threshold before relying on it. With a custom `OPENAI_BASE_URL`, `openai-sdk`
-  keeps `gpt-4o-mini` and sends `max_tokens`, which some OpenAI models reject.
-  If that gateway forwards to OpenAI, act before that date. Either set
-  `HERMES_RUBRIC_OPENAI_SDK_MODEL` to a model you have tested through the
-  gateway, or use the `openai` backend, which calls OpenAI directly. See
+  threshold before relying on it.
+- On any other `OPENAI_BASE_URL`, `openai-sdk` keeps `gpt-4o-mini`. If that
+  gateway forwards to OpenAI, set `HERMES_RUBRIC_OPENAI_SDK_MODEL=gpt-6-luna`
+  before that date and test it through the gateway.
+- Requests for `gpt-6-luna` and `gpt-5.6-luna` now send
+  `reasoning_effort: "none"` and `max_completion_tokens` on every endpoint,
+  instead of `seed` and `max_tokens`. A gateway that does not accept those
+  settings can fail. Other models keep their request settings. See
   [OpenAI model selection](docs/BACKENDS.md#openai-model-selection).
 
 ### Fixed
