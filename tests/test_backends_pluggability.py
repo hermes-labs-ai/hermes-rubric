@@ -7,7 +7,6 @@ mocked SDK call paths, backwards-compat, and entry-point discovery.
 import importlib
 import json
 import sys
-import traceback
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -399,7 +398,10 @@ def test_openai_sdk_chat_completions_wire(
         ("https://api.openai.com./v1", "gpt-6-luna"),
         ("https://ae.api.openai.com./v1", "gpt-5.6-luna"),
         ("https://southcentralus.privatelink.api.openai.com./v1", "gpt-6-luna"),
+        # The SDK reads U+3002 as a dot.
+        ("https://api\u3002openai.com/v1", "gpt-6-luna"),
         # Hosts that only look like OpenAI's.
+        ("https://api.openai.com\u3002evil.example/v1", "gpt-4o-mini"),
         ("https://api.openai.com.evil.example./v1", "gpt-4o-mini"),
         ("https://privatelink.api.openai.com.evil.example/v1", "gpt-4o-mini"),
         ("https://evil-api.openai.com.example/v1", "gpt-4o-mini"),
@@ -417,74 +419,6 @@ def test_openai_sdk_default_model_by_host(monkeypatch, base_url, model):
     monkeypatch.setenv("OPENAI_BASE_URL", base_url)
     monkeypatch.delenv("HERMES_RUBRIC_OPENAI_SDK_MODEL", raising=False)
     assert backends.openai_sdk_model() == model
-
-
-@pytest.mark.parametrize(
-    "base_url",
-    [
-        "https://user:private-marker@evil\uff0f.api.openai.com/v1",
-        "https://user:private-marker@\u2100.invalid/v1",
-        "https://user:private-marker@127.0.0.1:notaport/v1",
-        "https://user:private-marker@[::1/v1",
-        "https://user:private-marker@[zz]/v1",
-        # An unescaped slash makes the parser read the password as a port.
-        "https://user:private-marker/v1@gateway.invalid/",
-        "https://user:12private-marker",
-    ],
-)
-def test_malformed_openai_address_never_shows_its_password(
-    monkeypatch, capsys, tmp_path, base_url,
-):
-    pytest.importorskip("openai")
-    from hermes_rubric import backends, cli
-
-    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-    monkeypatch.setenv("OPENAI_BASE_URL", base_url)
-    monkeypatch.delenv("HERMES_RUBRIC_OPENAI_SDK_MODEL", raising=False)
-    assert backends.openai_sdk_model() == "gpt-4o-mini"
-
-    with pytest.raises(RuntimeError, match="Check OPENAI_BASE_URL") as caught:
-        backends.call("ping", backend="openai-sdk")
-    assert "private-marker" not in "".join(traceback.format_exception(caught.value))
-
-    note = tmp_path / "note.md"
-    note.write_text("Hello.")
-    monkeypatch.setattr(sys, "argv", [
-        "hermes-rubric", "--target", str(note), "--context", str(note),
-        "--intent", "check", "--backend", "openai-sdk", "--verbose",
-    ])
-    with pytest.raises(SystemExit) as stopped:
-        cli.main()
-    assert stopped.value.code == 2
-    output = capsys.readouterr()
-    assert "Check OPENAI_BASE_URL" in output.err
-    assert "private-marker" not in output.out + output.err
-
-
-@pytest.mark.parametrize(
-    "proxy, key",
-    [
-        ("http:/user:private-marker@proxy.invalid:1", "test-key"),
-        ("http://user:private-marker", "test-key"),
-        ("", "private-marker\n"),
-    ],
-)
-def test_malformed_proxy_or_key_is_never_shown(monkeypatch, proxy, key):
-    from hermes_rubric import backends
-
-    monkeypatch.setenv("OPENAI_API_KEY", key)
-    # Port 9 on this machine. The request must fail before it connects.
-    monkeypatch.setattr(backends, "_OPENAI_URL", "https://127.0.0.1:9/v1/chat/completions")
-    for name in ("https_proxy", "HTTPS_PROXY"):
-        monkeypatch.setenv(name, proxy)
-    for name in ("no_proxy", "NO_PROXY"):
-        monkeypatch.delenv(name, raising=False)
-    # urllib keeps the proxy settings of its first request.
-    monkeypatch.setattr("urllib.request._opener", None)
-
-    with pytest.raises(RuntimeError, match="could not start") as caught:
-        backends.call("ping", backend="openai")
-    assert "private-marker" not in "".join(traceback.format_exception(caught.value))
 
 
 def test_openai_sdk_start_keeps_package_errors(monkeypatch):

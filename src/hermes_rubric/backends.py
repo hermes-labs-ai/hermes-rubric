@@ -18,7 +18,6 @@ persistence disabled. ANTHROPIC_API_KEY additionally enables bare mode.
 Subscription-authenticated runs remain contextual, as shown in the receipt.
 """
 
-import http.client
 import json
 import os
 import shutil
@@ -28,7 +27,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import warnings
-from typing import Literal, Protocol, runtime_checkable
+from collections.abc import Callable
+from typing import Any, Literal, Protocol, runtime_checkable
 
 # BackendName: the canonical identifier for a backend in CLI args, receipts,
 # and tests. Kept as a Literal of the built-in names so type-checkers in
@@ -402,6 +402,60 @@ def _openai_model_unavailable(model: str, env_var: str) -> str:
     )
 
 
+# Errors that the server, network, TLS, files or packages produce. Their text does
+# not repeat the address, proxy or key. Matched by name because the SDK's HTTP
+# packages differ between versions.
+_ERRORS_SAFE_TO_SHOW = frozenset({
+    "APIError",  # openai: HTTP status, connection and reply errors
+    "NetworkError", "TimeoutException", "RemoteProtocolError", "ProxyError",
+    "DecodingError", "_ReadErrorWithRetryAfter",
+    "OSError",  # includes HTTPError, DNS, TLS, and a missing certificate file
+    "BadStatusLine", "IncompleteRead", "LineTooLong",
+    "JSONDecodeError", "UnicodeDecodeError",
+    "ImportError", "TypeError",
+})
+
+
+def _unsafe_error(error: BaseException | None) -> BaseException | None:
+    """Return the first error a traceback would print that is not safe to show."""
+    while error is not None:
+        if not any(cls.__name__ in _ERRORS_SAFE_TO_SHOW for cls in type(error).__mro__):
+            return error
+        if (
+            isinstance(error, urllib.error.URLError)
+            and not isinstance(error, urllib.error.HTTPError)
+            and not isinstance(error.reason, OSError)
+        ):
+            # urllib's own complaint about an address, not a network failure.
+            return error
+        if error.__cause__ is not None or error.__suppress_context__:
+            error = error.__cause__
+        else:
+            error = error.__context__
+    return None
+
+
+def _without_secrets(send: Callable[[], Any], settings: str) -> Any:
+    """Call `send`, which builds the client and makes the request.
+
+    HTTP packages can repeat a malformed address, proxy or key in their errors.
+    Only known safe errors pass. Any other error is replaced by its type name.
+    """
+    try:
+        return send()
+    except Exception as e:
+        unsafe = _unsafe_error(e)
+        if unsafe is None:
+            raise
+        kind = type(unsafe).__name__
+    # Raise outside the handler, so that the original error is not attached.
+    raise RuntimeError(
+        f"OpenAI call could not be made ({kind}). Check {settings} for typing errors "
+        "and stray characters. Percent-encode special characters in a password. "
+        "Details are not shown because they can contain a secret."
+    )
+
+
 def _call_openai(prompt: str, max_tokens: int) -> str:
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
@@ -420,12 +474,16 @@ def _call_openai(prompt: str, max_tokens: int) -> str:
         method="POST",
     )
     req.add_unredirected_header("Authorization", f"Bearer {api_key}")
+
+    def send() -> bytes:
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            return resp.read()
+
     last_err: Exception | None = None
     for attempt, backoff in enumerate([5, 15, 30, 60]):
         try:
-            with urllib.request.urlopen(req, timeout=300) as resp:
-                data = json.loads(resp.read())
-                return data["choices"][0]["message"]["content"].strip()
+            data = json.loads(_without_secrets(send, "OPENAI_API_KEY and your proxy settings"))
+            return data["choices"][0]["message"]["content"].strip()
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="replace")
             if e.code in (429, 502, 503, 504) and attempt < 3:
@@ -443,15 +501,6 @@ def _call_openai(prompt: str, max_tokens: int) -> str:
                 time.sleep(backoff)
                 continue
             raise RuntimeError(f"OpenAI call failed: {e}") from e
-        except (json.JSONDecodeError, UnicodeError):
-            raise
-        except (ValueError, http.client.InvalidURL) as e:
-            # A malformed proxy address or API key. The message can repeat it.
-            raise RuntimeError(
-                f"OpenAI call could not start ({type(e).__name__}). Check OPENAI_API_KEY "
-                "for stray characters and check your proxy settings. Details are not "
-                "shown because they can contain a secret."
-            ) from None
     raise RuntimeError(f"OpenAI call failed after retries: {last_err}")
 
 
@@ -505,8 +554,13 @@ def _openai_sdk_https_host() -> str | None:
         return None
     if endpoint.scheme != "https" or endpoint.hostname is None:
         return None
+    try:
+        # The SDK also reads other full stops, such as U+3002, as a dot.
+        host = endpoint.hostname.encode("idna").decode("ascii")
+    except UnicodeError:
+        return None
     # A single trailing dot is a valid way to write the same DNS name.
-    return endpoint.hostname.removesuffix(".")
+    return host.removesuffix(".")
 
 
 def openai_sdk_model() -> str:
@@ -534,24 +588,18 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY not set; cannot use openai-sdk backend")
     model = openai_sdk_model()
-    try:
-        client = OpenAI(api_key=api_key)
-    except (ImportError, TypeError):
-        # Incompatible or missing packages. These messages hold no address.
-        raise
-    except Exception as e:
-        # URL errors can repeat part of the address, including a password.
-        raise RuntimeError(
-            f"openai SDK could not start ({type(e).__name__}). Check OPENAI_BASE_URL "
-            "and your proxy settings. Percent-encode special characters in a "
-            "password. The address is not shown because it can contain one."
-        ) from None
-    try:
-        resp = client.chat.completions.create(
+
+    def send() -> Any:
+        return OpenAI(api_key=api_key).chat.completions.create(
             model=model,
             messages=[{"role": "user", "content": prompt}],
             # Forward provider options through the older supported SDK as well.
             extra_body=_openai_chat_options(model, max_tokens),
+        )
+
+    try:
+        resp = _without_secrets(
+            send, "OPENAI_BASE_URL, OPENAI_API_KEY and your proxy settings",
         )
     except Exception as e:
         # SDK API errors carry the provider's `error.code`.
