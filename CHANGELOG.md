@@ -8,9 +8,10 @@
   endpoints (`gpt-5.6-luna` in the UAE region). OpenAI
   [retires `gpt-4o-mini`](https://developers.openai.com/api/docs/deprecations)
   on January 14, 2027. Scores can differ between models, so recheck any
-  threshold before relying on it. Custom gateways keep `gpt-4o-mini`. See
-  [OpenAI model selection](docs/BACKENDS.md#openai-model-selection) for how to
-  choose a model.
+  threshold before relying on it. With a custom `OPENAI_BASE_URL`, `openai-sdk`
+  keeps `gpt-4o-mini`. If that gateway forwards to OpenAI, set
+  `HERMES_RUBRIC_OPENAI_SDK_MODEL` to a supported model before that date. See
+  [OpenAI model selection](docs/BACKENDS.md#openai-model-selection).
 
 ### Fixed
 
