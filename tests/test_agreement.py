@@ -143,6 +143,31 @@ def test_kappa_from_paths_roundtrip(tmp_path):
     assert out["mean_kappa"] == 1.0
 
 
+def test_kappa_from_paths_reads_utf8_dimension_names(tmp_path, monkeypatch):
+    """A non-ASCII dimension name compares the same whatever the host's locale encoding is."""
+    scores = {"café": 7, "評価": 3}
+    p1 = tmp_path / "r1.json"
+    p2 = tmp_path / "r2.json"
+    # ensure_ascii=False writes the names themselves, so a non-UTF-8 read fails on them.
+    p1.write_text(json.dumps(_run(scores), ensure_ascii=False), encoding="utf-8")
+    p2.write_text(json.dumps(_run(scores), ensure_ascii=False), encoding="utf-8")
+
+    encodings: list = []
+    read_text = Path.read_text
+
+    def spy(self, *args, **kwargs):
+        encodings.append(kwargs.get("encoding", args[0] if args else None))
+        return read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", spy)
+    out = kappa_from_paths(str(p1), str(p2))
+
+    assert encodings == ["utf-8", "utf-8"]
+    assert [d["dim_name"] for d in out["per_dimension"]] == ["café", "評価"]
+    assert out["matched_dims"] == 2
+    assert out["mean_kappa"] == 1.0
+
+
 def test_kappa_cli_writes_report(tmp_path, capsys):
     scores = {"A": 7, "B": 8, "C": 5}
     p1 = tmp_path / "r1.json"
