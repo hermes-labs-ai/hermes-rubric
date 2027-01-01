@@ -64,7 +64,8 @@ def test_command_preserves_files_and_rejects_duplicate_keys(tmp_path):
     assert not output.exists()
     source.write_text(json.dumps(example(1, 2)), encoding="utf-8")
     subprocess.run(args, check=True)
-    assert "0 of 2" in output.read_text(encoding="utf-8")
+    saved = output.read_text(encoding="utf-8")
+    assert "0 of 2" in saved and "Identical assessment records" in saved
     output.write_bytes(b"keep")
     assert subprocess.run(args, check=False, capture_output=True).returncode != 0
     assert output.read_bytes() == b"keep"
@@ -75,3 +76,10 @@ def test_download_matches_the_pinned_example(monkeypatch):
     version = SCRIPT.read_text(encoding="utf-8").split("hermes-rubric==")[1].split('"')[0]
     monkeypatch.setitem(report["render"].__globals__, "__version__", version)
     assert SCRIPT.with_name("demo.html").read_text(encoding="utf-8") == report["render"]()
+
+
+def test_identical_record_warning_is_about_the_input_not_the_bins():
+    left = example(2.6, 9.6)
+    copy = json.loads(json.dumps(left))
+    assert "Identical assessment records" in report["render"]([left, copy])
+    assert "Identical assessment records" not in report["render"]([left, example(3.4, 10)])

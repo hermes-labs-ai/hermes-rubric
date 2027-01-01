@@ -38,7 +38,9 @@ Use two runs on the same task with the same checks. The report uses
 [the same comparison as the CLI](../../docs/CLI.md#kappa). It matches
 scored checks by name and rejects conflicting recorded identities.
 An unknown identity means you still need to verify what was scored.
-Read the limits and the excluded rows before quoting a number.
+The report flags identical JSON records, including copies of the same file.
+Different records can still come from the same judge. Check the model and
+settings, limits and excluded rows before quoting a number.
 
 These examples illustrate how rounding works on valid fractional inputs.
 They make no claim about the frequency of fractional scores in judge outputs.

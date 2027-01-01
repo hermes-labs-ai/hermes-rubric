@@ -133,6 +133,9 @@ def render(runs=None):
         title = "Where did the judges agree?"
         cases = [("Saved assessments", *runs)]
         intro = "Local report. Check names and scores may be sensitive."
+        if runs[0] == runs[1]:
+            intro += (" <strong>Identical assessment records.</strong> Check whether you selected "
+                      "the same run twice before interpreting agreement.")
     panels = "".join(
         f'<details{" open" if i == 0 else ""}><summary>{label}</summary>{comparison(a, b)}</details>'
         for i, (label, a, b) in enumerate(cases)
