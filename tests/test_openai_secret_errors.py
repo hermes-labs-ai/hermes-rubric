@@ -198,6 +198,25 @@ def test_http_errors_keep_their_text(offline, server, backend, status):
         backends.call("ping", backend=backend)
 
 
+@pytest.mark.parametrize("backend", ["openai", "openai-sdk"])
+def test_error_that_the_caller_is_handling_changes_nothing(
+    monkeypatch, offline, server, backend,
+):
+    if backend == "openai-sdk":
+        pytest.importorskip("openai")
+    waits = []
+    monkeypatch.setattr("time.sleep", waits.append)
+    offline(f"http://{server}/503")
+    # A caller can fall back to OpenAI while it handles another backend's error.
+    try:
+        raise RuntimeError("another backend failed")
+    except RuntimeError:
+        with pytest.raises(Exception, match="503.*ordinary reply text"):
+            backends.call("ping", backend=backend)
+    if backend == "openai":
+        assert waits == [5, 15, 30]
+
+
 def test_damaged_compressed_reply_is_not_blamed_on_the_settings(offline, server):
     openai = pytest.importorskip("openai")
     offline(f"http://{server}/200/damaged-gzip")

@@ -22,6 +22,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -416,9 +417,14 @@ _ERRORS_SAFE_TO_SHOW = frozenset({
 })
 
 
-def _unsafe_error(error: BaseException | None) -> BaseException | None:
-    """Return the first error a traceback would print that is not safe to show."""
-    while error is not None:
+def _unsafe_error(
+    error: BaseException | None, before: BaseException | None,
+) -> BaseException | None:
+    """Return the first error a traceback would print that is not safe to show.
+
+    Stop at `before`, an error that the caller was already handling.
+    """
+    while error is not None and error is not before:
         if not any(cls.__name__ in _ERRORS_SAFE_TO_SHOW for cls in type(error).__mro__):
             return error
         if (
@@ -444,10 +450,11 @@ def _without_secrets(send: Callable[[], Any], settings: str) -> Any:
     HTTP packages can repeat a malformed address, proxy or key in their errors.
     Only known safe errors pass. Any other error is replaced by its type name.
     """
+    before = sys.exc_info()[1]
     try:
         return send()
     except Exception as e:
-        unsafe = _unsafe_error(e)
+        unsafe = _unsafe_error(e, before)
         if unsafe is None:
             raise
         kind = type(unsafe).__name__
