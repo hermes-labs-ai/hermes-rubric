@@ -23,6 +23,9 @@
 
 - When OpenAI reports that a model is not available, the error names the model
   and the environment variable that selects another one.
+- Errors about a malformed `OPENAI_BASE_URL` or proxy address no longer show the
+  address in the OpenAI backends, because it can contain a password. The
+  `openai` backend also hides a malformed API key.
 
 ## [1.3.3] - 2026-12-31
 

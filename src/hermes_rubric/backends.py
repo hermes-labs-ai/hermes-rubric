@@ -18,6 +18,7 @@ persistence disabled. ANTHROPIC_API_KEY additionally enables bare mode.
 Subscription-authenticated runs remain contextual, as shown in the receipt.
 """
 
+import http.client
 import json
 import os
 import shutil
@@ -442,6 +443,15 @@ def _call_openai(prompt: str, max_tokens: int) -> str:
                 time.sleep(backoff)
                 continue
             raise RuntimeError(f"OpenAI call failed: {e}") from e
+        except (json.JSONDecodeError, UnicodeError):
+            raise
+        except (ValueError, http.client.InvalidURL) as e:
+            # A malformed proxy address or API key. The message can repeat it.
+            raise RuntimeError(
+                f"OpenAI call could not start ({type(e).__name__}). Check OPENAI_API_KEY "
+                "for stray characters and check your proxy settings. Details are not "
+                "shown because they can contain a secret."
+            ) from None
     raise RuntimeError(f"OpenAI call failed after retries: {last_err}")
 
 
@@ -487,8 +497,16 @@ def _openai_sdk_https_host() -> str | None:
     base_url = os.environ.get("OPENAI_BASE_URL")
     if base_url is None:
         return "api.openai.com"
-    endpoint = urllib.parse.urlsplit(base_url)
-    return endpoint.hostname if endpoint.scheme == "https" else None
+    try:
+        endpoint = urllib.parse.urlsplit(base_url)
+    except ValueError:
+        # The parser's message can repeat credentials from the address.
+        # Let the SDK reject the address instead.
+        return None
+    if endpoint.scheme != "https" or endpoint.hostname is None:
+        return None
+    # A single trailing dot is a valid way to write the same DNS name.
+    return endpoint.hostname.removesuffix(".")
 
 
 def openai_sdk_model() -> str:
@@ -516,7 +534,18 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY not set; cannot use openai-sdk backend")
     model = openai_sdk_model()
-    client = OpenAI(api_key=api_key)
+    try:
+        client = OpenAI(api_key=api_key)
+    except (ImportError, TypeError):
+        # Incompatible or missing packages. These messages hold no address.
+        raise
+    except Exception as e:
+        # URL errors can repeat part of the address, including a password.
+        raise RuntimeError(
+            f"openai SDK could not start ({type(e).__name__}). Check OPENAI_BASE_URL "
+            "and your proxy settings. Percent-encode special characters in a "
+            "password. The address is not shown because it can contain one."
+        ) from None
     try:
         resp = client.chat.completions.create(
             model=model,
