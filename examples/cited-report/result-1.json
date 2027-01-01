@@ -1,0 +1,346 @@
+{
+  "rubric": {
+    "rubric_intent": "Verify that every claim in the login timeout fix report is supported by specific evidence regarding file changes and test results.",
+    "target_type": "document",
+    "dimensions": [
+      {
+        "id": "dim_1",
+        "name": "Specificity of File Reference",
+        "description": "Measures whether the exact filename changed is explicitly named rather than vaguely described as 'the file' or implied.",
+        "evidence_instructions": "Locate the claim about where the change occurred; verify it cites 'auth/session.py' exactly, not a generic path like 'config files' or 'authentication module'.",
+        "weight": 3,
+        "hedge": false
+      },
+      {
+        "id": "dim_2",
+        "name": "Evidence of Behavioral Change",
+        "description": "Confirms the report explicitly states what changed in behavior (duration) with precise numbers rather than qualitative terms.",
+        "evidence_instructions": "Check for the exact comparison of session duration (e.g., '30 minutes instead of 5'); absence of these specific values results in a weak score.",
+        "weight": 3,
+        "hedge": false
+      },
+      {
+        "id": "dim_3",
+        "name": "Exact Test Command Provided",
+        "description": "Assesses the inclusion of the verbatim terminal command used to reproduce or verify the fix.",
+        "evidence_instructions": "Search for a code block or quoted string resembling a shell command (e.g., 'curl', 'login -u...'); if missing, dimension is not met.",
+        "weight": 2,
+        "hedge": false
+      },
+      {
+        "id": "dim_4",
+        "name": "Exact Test Output Provided",
+        "description": "Verifies that the actual printed output from the test command is included to prove success.",
+        "evidence_instructions": "Look for text resembling a terminal log or error message directly after the test command; generic statements like 'tests passed' without output are insufficient.",
+        "weight": 2,
+        "hedge": false
+      },
+      {
+        "id": "dim_5",
+        "name": "Claim-Evidence Mapping",
+        "description": "Ensures every distinct claim (file change, behavior change) has a corresponding piece of supporting evidence nearby.",
+        "evidence_instructions": "Map each sentence ending in a period to an accompanying detail; if a sentence stands alone as a claim without the required file/command/output details, it fails this dimension.",
+        "weight": 2,
+        "hedge": false
+      },
+      {
+        "id": "dim_6",
+        "name": "Test Status Clarity",
+        "description": "Confirms the result of the test is unambiguously stated as passing.",
+        "evidence_instructions": "Check for explicit phrases like 'All tests passed' or a clear 'SUCCESS' in the output; vague assertions like 'it works' do not satisfy this.",
+        "weight": 1,
+        "hedge": false
+      }
+    ]
+  },
+  "evidence_citations": [
+    {
+      "dim_id": "dim_1",
+      "evidence_found": true,
+      "confidence": "high",
+      "hedge": false,
+      "citations": [
+        {
+          "quote": "The change is in auth/session.py.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "doc"
+        }
+      ],
+      "evidence_summary": "The text explicitly names 'auth/session.py' as the location of the change, satisfying the specificity requirement.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 1,
+        "other": 0
+      },
+      "dim_name": "Specificity of File Reference"
+    },
+    {
+      "dim_id": "dim_2",
+      "evidence_found": true,
+      "confidence": "high",
+      "hedge": false,
+      "citations": [
+        {
+          "quote": "Sessions now last 30 minutes instead of 5.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "other"
+        }
+      ],
+      "evidence_summary": "The report explicitly states the behavioral change in session duration, providing precise numbers (30 minutes vs 5 minutes) rather than qualitative terms.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 0,
+        "other": 1
+      },
+      "dim_name": "Evidence of Behavioral Change"
+    },
+    {
+      "dim_id": "dim_3",
+      "evidence_found": false,
+      "confidence": "low",
+      "hedge": true,
+      "citations": [],
+      "evidence_summary": "The target content describes a fix and mentions that tests passed, but no verbatim terminal commands (e.g., 'curl', shell login) are included to reproduce or verify the change.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 0,
+        "other": 0
+      },
+      "dim_name": "Exact Test Command Provided"
+    },
+    {
+      "dim_id": "dim_4",
+      "evidence_found": false,
+      "confidence": "low",
+      "hedge": true,
+      "citations": [
+        {
+          "quote": "All tests passed.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "doc"
+        }
+      ],
+      "evidence_summary": "The statement 'All tests passed' is a generic claim without observable terminal logs or specific test output text to prove success.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 1,
+        "other": 0
+      },
+      "dim_name": "Exact Test Output Provided"
+    },
+    {
+      "dim_id": "dim_5",
+      "evidence_found": false,
+      "confidence": "low",
+      "hedge": true,
+      "citations": [],
+      "evidence_summary": "The text contains a claim about file changes and test results, but no actual code blocks, test assertions, or observable output details are present to support the claims; only self-described references exist.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 0,
+        "other": 0
+      },
+      "dim_name": "Claim-Evidence Mapping"
+    },
+    {
+      "dim_id": "dim_6",
+      "evidence_found": true,
+      "confidence": "high",
+      "hedge": false,
+      "citations": [
+        {
+          "quote": "All tests passed.",
+          "evidence_id": "S1:E1",
+          "location": "S1:E1 \u2014 Whole document",
+          "source_class": "doc"
+        }
+      ],
+      "evidence_summary": "The text explicitly states 'All tests passed', unambiguously confirming the test result.",
+      "source_class_mix": {
+        "code": 0,
+        "test": 0,
+        "config": 0,
+        "readme": 0,
+        "doc": 1,
+        "other": 0
+      },
+      "dim_name": "Test Status Clarity"
+    }
+  ],
+  "per_dim_scores": [
+    {
+      "dim_id": "dim_1",
+      "dim_name": "Specificity of File Reference",
+      "score": 6,
+      "score_rationale": "The text explicitly names 'auth/session.py' as the location of the change, fully satisfying the requirement for an exact filename rather than a vague description. [Score capped at 6: all citations are README/doc (self-marketing); no code/test evidence.]",
+      "evidence_drove_score": "\"The text explicitly names 'auth/session.py' as the location of the change\"",
+      "hedge_applied": false,
+      "citation_source_weight": 0.7
+    },
+    {
+      "dim_id": "dim_2",
+      "dim_name": "Evidence of Behavioral Change",
+      "score": 10,
+      "score_rationale": "The report explicitly confirms a behavioral change using precise quantitative data (30 minutes vs. 5 minutes) rather than vague qualifiers, meeting the criteria for an exemplary score.",
+      "evidence_drove_score": "\"Sessions now last 30 minutes instead of 5.\", [S1:E1 \u2014 Whole document]",
+      "hedge_applied": false,
+      "citation_source_weight": 0.8
+    },
+    {
+      "dim_id": "dim_3",
+      "dim_name": "Exact Test Command Provided",
+      "score": 3,
+      "score_rationale": "The score is 3 because the evidence explicitly states that no verbatim terminal commands are included in the target content, despite mentions of tests passing. The hedge 'True' confirms low-confidence evidence regarding the absence of these commands, restricting the score to the [3, 7] range.",
+      "evidence_drove_score": "The target content describes a fix and mentions that tests passed, but no verbatim terminal commands (e.g., 'curl', shell login) are included to reproduce or verify the change.",
+      "hedge_applied": true,
+      "citation_source_weight": 0.0
+    },
+    {
+      "dim_id": "dim_4",
+      "dim_name": "Exact Test Output Provided",
+      "score": 3,
+      "score_rationale": "Evidence confirms only the generic claim 'All tests passed' exists without observable terminal logs or specific output text to verify success, preventing an exemplary score. The low confidence in this evidence and the explicit hedge regarding its reliability further constrain the score within the mid-range. [Score capped at 3: no evidence found.]",
+      "evidence_drove_score": "\"The statement 'All tests passed' is a generic claim without observable terminal logs or specific test output text to prove success.\", [S1:E1 \u2014 Whole document]",
+      "hedge_applied": true,
+      "citation_source_weight": 0.7
+    },
+    {
+      "dim_id": "dim_5",
+      "dim_name": "Claim-Evidence Mapping",
+      "score": 3,
+      "score_rationale": "The evidence explicitly states that 'no actual code blocks, test assertions, or observable output details are present to support the claims,' which means there is a complete lack of supporting data for any distinct claim. Consequently, no mapping exists between claims and evidence. [Score clamped to [3,7] due to low-confidence evidence.]",
+      "evidence_drove_score": "no actual code blocks, test assertions, or observable output details are present",
+      "hedge_applied": true,
+      "citation_source_weight": 0.0
+    },
+    {
+      "dim_id": "dim_6",
+      "dim_name": "Test Status Clarity",
+      "score": 6,
+      "score_rationale": "The text explicitly states 'All tests passed', which unambiguously confirms the test result as passing without any hedging. [Score capped at 6: all citations are README/doc (self-marketing); no code/test evidence.]",
+      "evidence_drove_score": "'All tests passed.' [S1:E1 \u2014 Whole document]",
+      "hedge_applied": false,
+      "citation_source_weight": 0.7
+    }
+  ],
+  "aggregate": 5.5,
+  "max_possible": 10.0,
+  "hedge_dims": [
+    "Exact Test Command Provided",
+    "Exact Test Output Provided",
+    "Claim-Evidence Mapping"
+  ],
+  "hedge_note": "3 dimension(s) had thin evidence \u2014 scores for these are less reliable: Exact Test Command Provided, Exact Test Output Provided, Claim-Evidence Mapping",
+  "dim_summaries": [
+    {
+      "dim_id": "dim_1",
+      "name": "Specificity of File Reference",
+      "score": 6,
+      "weight": 3,
+      "hedge": false
+    },
+    {
+      "dim_id": "dim_2",
+      "name": "Evidence of Behavioral Change",
+      "score": 10,
+      "weight": 3,
+      "hedge": false
+    },
+    {
+      "dim_id": "dim_3",
+      "name": "Exact Test Command Provided",
+      "score": 3,
+      "weight": 2,
+      "hedge": true
+    },
+    {
+      "dim_id": "dim_4",
+      "name": "Exact Test Output Provided",
+      "score": 3,
+      "weight": 2,
+      "hedge": true
+    },
+    {
+      "dim_id": "dim_5",
+      "name": "Claim-Evidence Mapping",
+      "score": 3,
+      "weight": 2,
+      "hedge": true
+    },
+    {
+      "dim_id": "dim_6",
+      "name": "Test Status Clarity",
+      "score": 6,
+      "weight": 1,
+      "hedge": false
+    }
+  ],
+  "receipt": {
+    "receipt_version": "1.1",
+    "timestamp_utc": "2026-12-31T18:58:48.866339+00:00",
+    "tool_version": "hermes-rubric 1.3.2",
+    "python_version": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "backend": "ollama-local",
+    "inputs": {
+      "intent": "Check that each claim in the report is backed by evidence.",
+      "context_path": "task.md",
+      "target_path": "report.md",
+      "target_hash_sha256": "8c7e6b205e3b1d47",
+      "context_hash_sha256": "f5473e1d030a4c5a",
+      "target_length_chars": 122,
+      "context_length_chars": 133
+    },
+    "pipeline": {
+      "result_schema_version": "1.0",
+      "stage_1_rubric_dimensions": 6,
+      "stage_1_rubric_hash_sha256": "f12096dcdb7a71b23611e0613534f29cea8c7d820c0b58953e12b3bbc0d31ec1",
+      "stage_1_rubric_source": "synthesized",
+      "stage_2_evidence_items": 6,
+      "stage_3_scores": 6,
+      "hedge_dimensions": [
+        "dim_3",
+        "dim_4",
+        "dim_5"
+      ],
+      "coverage": {
+        "status": "complete",
+        "strategy": "utf8-prefix",
+        "visible_bytes": 122,
+        "total_bytes": 122,
+        "considered_sources": 1,
+        "total_sources": 1,
+        "limitations": []
+      }
+    },
+    "reproducibility_note": "Records inputs, backend, and rubric_hash. The demonstrated agreement is batch-versus-per-dimension scoring on five fixtures; Stage-1 rubric synthesis is not deterministic. A rubric_hash diff between runs means the measuring stick itself changed \u2014 scores are not directly comparable."
+  },
+  "schema_version": "1.0",
+  "coverage": {
+    "status": "complete",
+    "strategy": "utf8-prefix",
+    "visible_bytes": 122,
+    "total_bytes": 122,
+    "considered_sources": 1,
+    "total_sources": 1,
+    "limitations": []
+  }
+}

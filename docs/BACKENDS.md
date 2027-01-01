@@ -159,7 +159,7 @@ plugins only from sources you trust.
 
 ### Choose an installed backend from the CLI
 
-Use a CLI installed from this source checkout. The [published CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/cli.py)
+Use Hermes Rubric 1.3.3 or later. The [1.3.2 CLI](https://github.com/hermes-labs-ai/hermes-rubric/blob/v1.3.2/src/hermes_rubric/cli.py)
 restricts `--backend` to built-ins. To check which interface you have, look for
 `backends` under **Other commands** in `hermes-rubric --help`.
 

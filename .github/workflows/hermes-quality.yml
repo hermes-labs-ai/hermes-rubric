@@ -9,6 +9,6 @@ permissions:
 
 jobs:
   full:
-    uses: hermes-labs-ai/.github/.github/workflows/reusable-hermes-quality.yml@06bb5ed84eca7be421c687f781d1651c79b341cb
+    uses: hermes-labs-ai/.github/.github/workflows/reusable-hermes-quality.yml@2b61e93afbe9a87d19d5d783242adf82f5fa4171
     with:
       install-command: python3 -m pip install -e '.[dev,inspect,openai-agents]' pytest-mock build twine

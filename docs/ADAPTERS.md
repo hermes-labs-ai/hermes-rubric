@@ -146,6 +146,39 @@ comparison requires C/I labels and cannot compare Rubric’s numeric aggregates.
 For the original `audit.py` reader and its separate report format, see the
 [Inspect AI log coverage guide](https://hermes-labs.ai/research/inspect-ai-score-missing-samples).
 
+### Did the same cases get scored?
+
+In the [offline Inspect demo](https://github.com/hermes-labs-ai/eval-coverage-check/blob/f34fcb9407cff2ea24daa9a2ce8b355ca28d2d4b/examples/inspect.md#reproduce-locally),
+both runs score one of two cases with Rubric. Can you compare those grades?
+Run this from the demo repository root after creating the logs. The
+[example](https://github.com/hermes-labs-ai/eval-coverage-check/blob/f34fcb9407cff2ea24daa9a2ce8b355ca28d2d4b/examples/inspect_demo.py)
+uses a scripted grader that fails on one answer.
+
+```python
+from collections import Counter
+
+from eval_coverage_check import check_pair
+
+report = check_pair(
+    "demo/before.eval", "demo/after.eval", "demo/planned.json", "hermes_rubric_scorer"
+)
+counts = Counter((row["before"], row["after"]) for row in report["details"])
+for (before, after), count in sorted(counts.items()):
+    print(f"{before} -> {after} = {count}")
+```
+
+```text
+explicit_unscored -> scored = 1
+scored -> explicit_unscored = 1
+```
+
+No case has a grade in both runs. Each row in `details` matches a planned
+sample ID and epoch. Keep those rows private. The code prints only counts
+by state. The pair receipt still withholds both cases from the C/I comparison.
+Even a `scored -> scored` row tells you only that both grades exist.
+
+For a missing grade, [check the scorer metadata and file selection](https://github.com/hermes-labs-ai/hermes-rubric/blob/main/SUPPORT.md#an-inspect-run-finished-with-a-missing-grade).
+
 ## OpenAI Agents SDK adapter
 
 Install the optional adapter:

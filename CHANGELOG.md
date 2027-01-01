@@ -1,11 +1,44 @@
 # Changelog
 
-## Unreleased
+## [1.3.3] - 2026-12-31
+
+### Added
+
+- Select a registered backend by name from the
+  [CLI](https://github.com/hermes-labs-ai/hermes-rubric/pull/118).
+  Automatic selection still checks Claude Code and local Ollama.
+- Verify a saved [MCP study](docs/mcp-behavior.md#verify-a-saved-experiment)
+  against its original files. New runs no longer overwrite existing files.
+
+### Changed
+
+- Decide the source class of a quote from the file name. Headings and the
+  model's own label no longer count. This can raise or lower a score, because
+  documentation alone is limited to 6.
+
+### Fixed
+
+- Apply the no-evidence score cap to unsupported positive claims and
+  preserve low-confidence warnings for scores already within range.
+- Reject duplicate, blank, and non-string rubric dimension IDs before
+  evidence collection.
+- Honor the configured UTF-8 context window in the synthesis prompt.
+  More of a long context may now reach the selected backend.
+- Record unreadable matches in context loader coverage and fix README
+  links for readers on PyPI.
+
+- [File-scoped citations](https://github.com/hermes-labs-ai/hermes-rubric/pull/112)
+  keep quotes within their source file. A rubric can restrict the source
+  classes that a dimension accepts.
 
 - [Evidence collection](docs/ARCHITECTURE.md#evidence-stage) retries malformed
   batches individually. An invalid individual reply stops assessment before
   scoring (CLI exit 3). Partly supported claims and grounded claims with
-  missing confidence now receive a low-confidence hedge.
+  missing confidence now receive a low-confidence hedge. The
+  [3–7 range](src/hermes_rubric/score.py#L103-L116) can raise a 1 to 3 or lower
+  a 9 to 7. If a model claims evidence without an accepted quote, the check
+  gets 3 even if the proposed
+  score was 0, 1 or 2. Review results that cross a CI threshold in either direction.
 
 - [Scoring](docs/ARCHITECTURE.md#score-stage) now requires integer JSON
   scores from providers. Invalid batches retry per dimension. Invalid
@@ -21,6 +54,9 @@
   OpenAI documents support, ahead of GPT-4o mini's retirement. See
   [OpenAI model selection](docs/BACKENDS.md#openai-model-selection) for model
   overrides and guidance on comparing scores.
+
+See the [release notes](RELEASE-NOTES-v1.3.3.md) for what can change a score
+and how to compare results before changing a threshold.
 
 ## [1.3.2]
 
