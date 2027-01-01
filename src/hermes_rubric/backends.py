@@ -389,12 +389,13 @@ def _openai_error_code(body: str) -> str | None:
     return code if isinstance(code, str) else None
 
 
-def _openai_model_unavailable(model: str, env_var: str, detail: str) -> str:
+def _openai_model_unavailable(model: str, env_var: str) -> str:
+    # Leave out the provider's reply. It can contain private text.
     return (
         f"OpenAI call failed: model {model!r} is not available. It may be retired, "
         f"or this API key or provider may not offer it. Set {env_var} to a model "
         "you can use. Scores can differ between models. Retirement dates: "
-        f"https://developers.openai.com/api/docs/deprecations. Provider reply: {detail[:400]}"
+        "https://developers.openai.com/api/docs/deprecations"
     )
 
 
@@ -429,9 +430,9 @@ def _call_openai(prompt: str, max_tokens: int) -> str:
                 time.sleep(backoff)
                 continue
             if _openai_error_code(body) == "model_not_found":
-                raise RuntimeError(_openai_model_unavailable(
-                    model, "HERMES_RUBRIC_OPENAI_MODEL", body,
-                )) from e
+                raise RuntimeError(
+                    _openai_model_unavailable(model, "HERMES_RUBRIC_OPENAI_MODEL")
+                ) from None
             raise RuntimeError(f"OpenAI call failed (HTTP {e.code}): {body[:400]}") from e
         except urllib.error.URLError as e:
             if attempt < 3:
@@ -534,9 +535,9 @@ def _call_openai_sdk(prompt: str, max_tokens: int) -> str:
         # SDK API errors carry the provider's `error.code`.
         if getattr(e, "code", None) != "model_not_found":
             raise
-        raise RuntimeError(_openai_model_unavailable(
-            model, "HERMES_RUBRIC_OPENAI_SDK_MODEL", str(e),
-        )) from e
+        raise RuntimeError(
+            _openai_model_unavailable(model, "HERMES_RUBRIC_OPENAI_SDK_MODEL")
+        ) from None
     return (resp.choices[0].message.content or "").strip()
 
 

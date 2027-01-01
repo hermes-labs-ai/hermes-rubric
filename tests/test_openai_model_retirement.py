@@ -2,6 +2,7 @@
 
 import json
 import threading
+import traceback
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from hermes_rubric import backends
 
 RETIRED = "gpt-4o-mini"
+PRIVATE_MARKER = "private-marker-7f3a"
 
 
 @pytest.fixture
@@ -23,7 +25,7 @@ def openai_server(monkeypatch):
             if request["model"] == RETIRED:
                 status = 404
                 reply = {"error": {
-                    "message": f"The model `{RETIRED}` has been deprecated.",
+                    "message": f"The model `{RETIRED}` has been deprecated. {PRIVATE_MARKER}",
                     "type": "invalid_request_error",
                     "param": None,
                     "code": "model_not_found",
@@ -83,7 +85,10 @@ def test_retired_model_error_says_what_to_change(openai_server, monkeypatch, bac
     assert f"model '{RETIRED}' is not available" in message
     assert f"Set {env_var} " in message
     assert "Scores can differ between models" in message
-    assert "has been deprecated" in message
+    assert "developers.openai.com/api/docs/deprecations" in message
+    # The provider's reply can contain private text. Keep it out of the error.
+    assert PRIVATE_MARKER not in message
+    assert PRIVATE_MARKER not in "".join(traceback.format_exception(caught.value))
     # No retry and no silent switch to another model.
     assert [request["model"] for request in openai_server] == [RETIRED]
 

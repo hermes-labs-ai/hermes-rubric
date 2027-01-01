@@ -60,9 +60,15 @@ outside these two models retain their previous request settings.
 The SDK backend honors `OPENAI_BASE_URL`. OpenAI's documented regional HTTPS
 endpoints also default to GPT-6 Luna where the Chat Completions model list
 supports it. The UAE endpoint defaults to GPT-5.6 Luna, which OpenAI lists
-for Chat Completions with UAE regional processing. Custom providers retain
-`gpt-4o-mini` and their previous request settings. Choose a model supported by your provider or
+for Chat Completions with UAE regional processing. Choose a model supported by your
 [OpenAI region](https://developers.openai.com/api/docs/guides/data-residency#api-endpoint-tool-and-model-support).
+
+With a custom `OPENAI_BASE_URL`, `openai-sdk` keeps `gpt-4o-mini` and sends
+`max_tokens`, which
+[some OpenAI models reject](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create).
+If that gateway forwards to OpenAI, act before January 14, 2027. Either set
+`HERMES_RUBRIC_OPENAI_SDK_MODEL` to a model you have tested through the gateway,
+or use the `openai` backend, which calls OpenAI directly.
 
 If the provider answers `model_not_found`, the assessment stops with an error
 that names the model and the variable to set. Hermes Rubric does not switch to
