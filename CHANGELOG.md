@@ -9,8 +9,10 @@
   [retires `gpt-4o-mini`](https://developers.openai.com/api/docs/deprecations)
   on January 14, 2027. Scores can differ between models, so recheck any
   threshold before relying on it. With a custom `OPENAI_BASE_URL`, `openai-sdk`
-  keeps `gpt-4o-mini`. If that gateway forwards to OpenAI, set
-  `HERMES_RUBRIC_OPENAI_SDK_MODEL` to a supported model before that date. See
+  keeps `gpt-4o-mini` and sends `max_tokens`, which some OpenAI models reject.
+  If that gateway forwards to OpenAI, act before that date. Either set
+  `HERMES_RUBRIC_OPENAI_SDK_MODEL` to a model you have tested through the
+  gateway, or use the `openai` backend, which calls OpenAI directly. See
   [OpenAI model selection](docs/BACKENDS.md#openai-model-selection).
 
 ### Fixed
