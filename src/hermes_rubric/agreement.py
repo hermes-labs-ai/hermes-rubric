@@ -219,8 +219,14 @@ def kappa_from_paths(run1_path: str, run2_path: str) -> dict[str, Any]:
             raise ValueError("Duplicate JSON key in assessment")
         return dict(pairs)
 
-    r1 = json.loads(Path(run1_path).expanduser().read_text(), object_pairs_hook=unique)
-    r2 = json.loads(Path(run2_path).expanduser().read_text(), object_pairs_hook=unique)
+    r1 = json.loads(
+        Path(run1_path).expanduser().read_text(encoding="utf-8"),
+        object_pairs_hook=unique,
+    )
+    r2 = json.loads(
+        Path(run2_path).expanduser().read_text(encoding="utf-8"),
+        object_pairs_hook=unique,
+    )
     return cohens_kappa(r1, r2)
 
 
