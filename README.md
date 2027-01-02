@@ -22,7 +22,22 @@ The task also asked for the exact test command and what it printed. With Rubric 
 
 We made up this report, and no test ran. **Rubric shows what a report contains, not whether it is true.** [See the full result and the files](https://github.com/hermes-labs-ai/hermes-rubric/tree/main/examples/cited-report/).
 
-## Install
+## Try it without a model
+
+You need Python 3.10 or later, but no Ollama, model download or API key. 
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install hermes-rubric==1.3.3
+```
+
+Copy the [First Python Assessment](#first-python-assessment) script into `first-assessment.py`, then run `python first-assessment.py` .
+
+The model replies in this script are written in advance, so its scores show how Rubric works. They are not a model's judgment.
+
+## Try it with an Ollama model
 
 You need Python 3.10 or later. For this example:
 
